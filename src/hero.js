@@ -295,7 +295,8 @@ export function createHero() {
   torso.add(plate);
 
   // Chest gem and gold trim
-  const chestGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.135, 0), track(toon(0x8ffaff, { emissive: 0x38e4ff, emissiveIntensity: 1.6, rim: 0xffffff, rimStrength: 1, ramp: RAMPS.vivid })));
+  const chestGemMat = track(toon(0x8ffaff, { emissive: 0x38e4ff, emissiveIntensity: 1.6, rim: 0xffffff, rimStrength: 1, ramp: RAMPS.vivid }));
+  const chestGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.135, 0), chestGemMat);
   chestGem.scale.set(0.85, 1.25, 0.55);
   chestGem.position.set(0, 1.6, 0.435);
   torso.add(chestGem);
@@ -551,6 +552,42 @@ export function createHero() {
   });
   head.add(plume);
 
+  /* ---------------- spiky energy hair ---------------- */
+  const hairMat = track(
+    toon(0x7df9ff, {
+      emissive: 0x37dfff,
+      emissiveIntensity: 1.35,
+      rim: 0xffffff,
+      rimStrength: 0.95,
+      rimPower: 1.7,
+      ramp: RAMPS.vivid,
+    }),
+  );
+  const hairGroup = new THREE.Group();
+  hairGroup.position.set(0, 0.13, -0.02);
+  const hairSpikes = [];
+  const hairDefs = [
+    { x: 0, y: 0.36, z: -0.06, h: 0.64, r: 0.105, rx: -0.08, rz: 0 },
+    { x: -0.16, y: 0.3, z: -0.04, h: 0.52, r: 0.09, rx: -0.12, rz: 0.42 },
+    { x: 0.16, y: 0.3, z: -0.04, h: 0.52, r: 0.09, rx: -0.12, rz: -0.42 },
+    { x: -0.25, y: 0.17, z: -0.12, h: 0.46, r: 0.082, rx: -0.5, rz: 0.82 },
+    { x: 0.25, y: 0.17, z: -0.12, h: 0.46, r: 0.082, rx: -0.5, rz: -0.82 },
+    { x: 0, y: 0.23, z: -0.25, h: 0.54, r: 0.09, rx: -0.95, rz: 0 },
+    { x: -0.14, y: 0.15, z: -0.3, h: 0.42, r: 0.074, rx: -1.1, rz: 0.4 },
+    { x: 0.14, y: 0.15, z: -0.3, h: 0.42, r: 0.074, rx: -1.1, rz: -0.4 },
+  ];
+  for (const d of hairDefs) {
+    const geo = new THREE.ConeGeometry(d.r, d.h, 5);
+    geo.translate(0, d.h / 2, 0);
+    const spike = new THREE.Mesh(geo, hairMat);
+    spike.position.set(d.x, d.y, d.z);
+    spike.rotation.set(d.rx, 0, d.rz);
+    addOutline(spike, 1.07);
+    hairGroup.add(spike);
+    hairSpikes.push(spike);
+  }
+  head.add(hairGroup);
+
   /* ---------------- cape ---------------- */
   const capeTex = makeCanvasTexture(256, 384, drawCapeTexture, { anisotropy: 4 });
   const capeMat = track(
@@ -575,6 +612,62 @@ export function createHero() {
   capeCollor.scale.set(1.15, 1, 0.8);
   visual.add(capeCollor);
 
+  /* ---------------- glowing aura shell & ground shadow ---------------- */
+  const auraGroup = new THREE.Group();
+  const auraMat = track(
+    new THREE.MeshBasicMaterial({
+      color: 0x7df9ff,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    }),
+  );
+  const auraInnerMat = auraMat.clone();
+  const auraCoreMat = auraMat.clone();
+  track(auraInnerMat);
+  track(auraCoreMat);
+
+  const auraFlareGeo = new THREE.CylinderGeometry(0.24, 0.98, 3.3, 16, 1, true);
+  auraFlareGeo.translate(0, 1.65, 0);
+  const auraFlare = new THREE.Mesh(auraFlareGeo, auraMat);
+  auraFlare.renderOrder = 3;
+  const auraInnerGeo = new THREE.CylinderGeometry(0.18, 0.62, 2.55, 12, 1, true);
+  auraInnerGeo.translate(0, 1.42, 0);
+  const auraInner = new THREE.Mesh(auraInnerGeo, auraInnerMat);
+  auraInner.renderOrder = 3;
+  const auraCore = new THREE.Mesh(new THREE.SphereGeometry(0.72, 14, 10), auraCoreMat);
+  auraCore.position.y = 1.22;
+  auraCore.scale.set(0.92, 1.62, 0.86);
+  auraCore.renderOrder = 3;
+  auraGroup.add(auraFlare, auraInner, auraCore);
+  visual.add(auraGroup);
+
+  const auraSprite = makeGlowSprite(0x7df9ff, 2.9, 0);
+  auraSprite.position.y = 1.35;
+  visual.add(auraSprite);
+
+  const groundShadowMat = new THREE.MeshBasicMaterial({
+    color: 0x0a0618,
+    transparent: true,
+    opacity: 0.46,
+    depthWrite: false,
+  });
+  const groundShadow = new THREE.Mesh(new THREE.CircleGeometry(0.74, 26), groundShadowMat);
+  groundShadow.rotation.x = -Math.PI / 2;
+  groundShadow.position.y = 0.024;
+  groundShadow.renderOrder = 1;
+  root.add(groundShadow);
+
+  // Aura layers must never receive/cast shadows or they smear the bloom pass.
+  for (const o of [auraFlare, auraInner, auraCore, auraSprite, groundShadow]) {
+    o.userData.noShadow = true;
+    o.castShadow = false;
+    o.receiveShadow = false;
+  }
+
   setShadows(root, true, false);
 
   /* ---------------- selection ring ---------------- */
@@ -591,12 +684,15 @@ export function createHero() {
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.045;
   ring.renderOrder = 3;
+  ring.userData.noShadow = true;
   root.add(ring);
   // inner accent tick ring
-  const ringInner = new THREE.Mesh(new THREE.RingGeometry(0.56, 0.59, 32), ringMat.clone());
+  const ringInnerMat = ringMat.clone();
+  const ringInner = new THREE.Mesh(new THREE.RingGeometry(0.56, 0.59, 32), ringInnerMat);
   ringInner.rotation.x = -Math.PI / 2;
   ringInner.position.y = 0.046;
   ringInner.material.opacity = 0.35;
+  ringInner.userData.noShadow = true;
   root.add(ringInner);
 
   /* ---------------- animation state ---------------- */
@@ -614,6 +710,8 @@ export function createHero() {
     swordGroup,
     swordTip,
     blade,
+    bladeMat,
+    swordGlowMat: glowMat,
     cape,
     capeGeo,
     capeBase,
@@ -622,7 +720,34 @@ export function createHero() {
     ringInner,
     chestGem,
     chestGemGlow,
+    chestGemMat,
+    eyeMat,
+    hairGroup,
+    hairMat,
+    hairSpikes,
+    auraGroup,
+    auraFlare,
+    auraInner,
+    auraCore,
+    auraMat,
+    auraInnerMat,
+    auraCoreMat,
+    auraSprite,
+    groundShadow,
+    ringMat,
+    ringInnerMat,
     blinkEyes: [eyeMat],
+    form: {
+      stage: 0,
+      auraLevel: 0.16,
+      auraShown: 0.08,
+      targetAura: 0.16,
+      charge: 0,
+      color: new THREE.Color(0x7df9ff),
+      targetColor: new THREE.Color(0x7df9ff),
+      hairColor: new THREE.Color(0x7df9ff),
+      targetHair: new THREE.Color(0x7df9ff),
+    },
     walkPhase: 0,
     time: 0,
     // animation memory for damping
@@ -647,6 +772,25 @@ export function createHero() {
   };
 
   return rig;
+}
+
+/**
+ * Point the hero rig at a Ki stage (see src/ki.js). Colours ease in over a
+ * few frames so transformations bloom rather than snap.
+ */
+export function applyHeroForm(rig, stage, charge = 0, immediate = false) {
+  const form = rig.form;
+  form.stage = stage.index;
+  form.targetAura = stage.aura;
+  form.charge = charge;
+  form.targetColor.setHex(stage.color);
+  form.targetHair.setHex(stage.hair);
+  if (immediate) {
+    form.color.copy(form.targetColor);
+    form.hairColor.copy(form.targetHair);
+    form.auraShown = stage.aura;
+    form.auraLevel = stage.aura;
+  }
 }
 
 /**
@@ -873,30 +1017,90 @@ export function animateHero(rig, dt, state) {
   pos.needsUpdate = true;
   rig.capeGeo.computeVertexNormals();
 
-  // Sword glow intensifies during strikes
+  // ── Ki form visuals: shader rim, blade, hair & aura shell ─────────────
+  const form = rig.form;
+  form.color.lerp(form.targetColor, 1 - Math.exp(-7 * dt));
+  form.hairColor.lerp(form.targetHair, 1 - Math.exp(-7 * dt));
+  form.auraLevel = damp(form.auraLevel, form.targetAura, 4.6, dt);
+  const auraPulse = 0.5 + 0.5 * Math.sin(time * 5.4);
+  const auraTarget = form.auraLevel * (0.66 + auraPulse * 0.24) + form.charge * (form.stage === 0 ? 0.16 : 0.07);
+  form.auraShown = damp(form.auraShown, auraTarget, 5.2, dt);
+  const aura = Math.max(0, form.auraShown);
+  const stage = form.stage;
+
+  rig.hairMat.color.copy(form.hairColor);
+  rig.hairMat.emissive.copy(form.hairColor);
+  rig.hairMat.emissiveIntensity = 1.15 + stage * 0.28 + Math.sin(time * 6.2) * 0.16;
+  for (let i = 0; i < rig.hairSpikes.length; i++) {
+    const s = rig.hairSpikes[i];
+    const thick = 1 + stage * 0.045;
+    s.scale.set(thick, 1 + stage * 0.1 + Math.sin(time * (5.2 + i * 0.4) + i * 1.7) * 0.085, thick);
+  }
+  rig.hairGroup.rotation.x = Math.sin(time * 2.4) * 0.025 - a.lean * 0.15;
+
   const charged = attack ? 1 : 0;
-  rig.blade.material.emissiveIntensity = 0.5 + Math.sin(time * 3.1) * 0.12 + charged * 0.7;
-  rig.chestGemGlow.material.opacity = 0.45 + Math.sin(time * 2.7) * 0.12;
-  rig.ring.material.opacity = 0.38 + Math.sin(time * 3) * 0.1 + (dash > 0 ? 0.25 : 0);
-  rig.ring.rotation.z = time * 0.35;
-  rig.ringInner.rotation.z = -time * 0.55;
-  rig.ring.scale.setScalar(1 + (dash > 0 ? 0.35 : Math.sin(time * 3) * 0.025));
+  _formTint.copy(form.color).lerp(_formBladeBase, 0.16 + 0.03 * stage);
+  rig.bladeMat.emissive.copy(_formTint);
+  rig.bladeMat.emissiveIntensity = 0.45 + stage * 0.24 + Math.sin(time * 3.1) * 0.1 + charged * 0.7;
+  rig.swordGlowMat.color.copy(form.color);
+  rig.chestGemMat.emissive.copy(form.color);
+  rig.chestGemMat.emissiveIntensity = 1.4 + stage * 0.2 + Math.sin(time * 2.7) * 0.2;
+  rig.chestGemGlow.material.color.copy(form.color);
+  rig.chestGemGlow.material.opacity = 0.42 + Math.sin(time * 2.7) * 0.12 + stage * 0.09;
+  rig.eyeMat.color.copy(form.hairColor);
+  rig.ringMat.color.copy(form.color);
+  rig.ringInnerMat.color.copy(form.color);
+
+  rig.auraMat.color.copy(form.color);
+  rig.auraInnerMat.color.copy(form.color);
+  rig.auraCoreMat.color.copy(form.color);
+  rig.auraMat.opacity = Math.min(0.6, aura * (0.34 + Math.sin(time * 5.2) * 0.07));
+  rig.auraInnerMat.opacity = Math.min(0.72, aura * (0.55 + Math.sin(time * 6.4 + 1.2) * 0.12));
+  rig.auraCoreMat.opacity = Math.min(0.42, aura * 0.24);
+  rig.auraSprite.material.color.copy(form.color);
+  rig.auraSprite.material.opacity = Math.min(0.85, aura * (0.55 + Math.sin(time * 4.6) * 0.12));
+  const auraScale = 1 + stage * 0.06 + Math.sin(time * 4.2) * 0.035 * (stage + 0.4);
+  rig.auraGroup.scale.set(auraScale, 1 + stage * 0.045 + Math.sin(time * 3.7) * 0.025, auraScale);
+  rig.auraGroup.rotation.y = time * (0.35 + stage * 0.22);
+  rig.auraGroup.visible = aura > 0.035;
+  rig.auraSprite.visible = aura > 0.035;
+
+  const stageGlow = stage / 4;
+  rig.ring.material.opacity = 0.38 + Math.sin(time * 3) * 0.1 + (dash > 0 ? 0.25 : 0) + stageGlow * 0.18;
+  rig.ringInner.material.opacity = 0.3 + stageGlow * 0.24 + Math.sin(time * 4.1) * 0.08;
+  rig.ring.rotation.z = time * (0.35 + stageGlow * 0.55);
+  rig.ringInner.rotation.z = -time * (0.55 + stageGlow * 0.7);
+  rig.ring.scale.setScalar(1 + (dash > 0 ? 0.35 : Math.sin(time * 3) * 0.025) + stageGlow * 0.06);
+  rig.groundShadow.scale.setScalar(1 - clamp01(a.hop) * 0.5);
+
+  // Form rim light: every toon surface picks up the Ki hue.
+  for (const m of rig.mats) {
+    const rim = m.userData.rim;
+    if (!rim) continue;
+    rim.uRimColor.value.copy(m.userData.baseRimColor).lerp(form.color, stage ? 0.24 + 0.13 * stage : 0);
+    rim.uRimStrength.value = m.userData.baseRimStrength * (1 + stage * 0.16 + aura * 0.2);
+  }
 
   // Rim tint flash for hurt feedback
   if (hurt > 0.01) {
     for (const m of rig.mats) {
       const rim = m.userData.rim;
       if (!rim) continue;
-      rim.uRimColor.value.copy(m.userData.baseRimColor).lerp(new THREE.Color(0xff6b7d), clamp01(hurt * 3));
+      rim.uRimColor.value.copy(m.userData.baseRimColor).lerp(_formHurt, clamp01(hurt * 3));
     }
   } else if (rig.wasHurt) {
     for (const m of rig.mats) {
       const rim = m.userData.rim;
-      if (rim) rim.uRimColor.value.copy(m.userData.baseRimColor);
+      if (rim) rim.uRimColor.value.copy(m.userData.baseRimColor).lerp(form.color, stage ? 0.24 + 0.13 * stage : 0);
     }
   }
   rig.wasHurt = hurt > 0.01;
 }
+
+const _formTint = new THREE.Color();
+const _formHurt = new THREE.Color(0xff6b7d);
+const _formBladeBase = new THREE.Color(0x2bc9e6);
+
 
 function pSpin(attack) {
   if (!attack) return false;

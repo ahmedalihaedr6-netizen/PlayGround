@@ -372,6 +372,21 @@ export class FxSystem {
     this.sparkBurst(pos, { count: Math.round(4 * power), color: 0xffe2a3, color2: 0xff6d6d, speed: 4 * power, size: 0.24, life: 0.26, gravity: -16, drag: 3, up: 0.3, radius: 0.1 });
   }
 
+  /** Layered transformation / boss-phase shockwave: ground + vertical rings, sparks & dust. */
+  shockwave(pos, opts = {}) {
+    const { color = 0xffc04a, color2 = 0xffffff, power = 1, vertical = true } = opts;
+    const p = power;
+    this.ring(pos, { color, from: 0.35, to: 4.8 * p, duration: 0.52, thickness: 0.09, opacity: 0.95, ease: 'out', height: 0.058 });
+    this.ring(pos, { color: color2, from: 0.2, to: 3.1 * p, duration: 0.38, thickness: 0.2, opacity: 0.85, ease: 'out', height: 0.064 });
+    this.ring(pos, { color, from: 4.5 * p, to: 0.7, duration: 0.46, thickness: 0.045, opacity: 0.62, ease: 'in', height: 0.068 });
+    if (vertical) {
+      this.ring(pos, { color: color2, from: 0.4, to: 3.5 * p, duration: 0.42, thickness: 0.06, opacity: 0.72, ease: 'out', height: 1.15, vertical: true });
+    }
+    this.sparkBurst({ x: pos.x, y: 1.2, z: pos.z }, { count: Math.round(26 * p), color, color2, speed: 8.5 * p, size: 0.4, life: 0.7, gravity: -4.5, up: 1.0, radius: 0.6 });
+    this.sparkBurst({ x: pos.x, y: 0.45, z: pos.z }, { count: Math.round(14 * p), color: color2, color2: color, speed: 5.2 * p, size: 0.3, life: 0.6, gravity: -1.2, up: 0.2, radius: 0.45 });
+    this.puff(pos, { count: Math.round(8 * p), color, color2, size: 1.3, life: 0.75, up: 0.6, radius: 0.7, alpha: 0.26, speed: 2.2 });
+  }
+
   update(dt) {
     this.sparks.update(dt);
     this.smoke.update(dt);

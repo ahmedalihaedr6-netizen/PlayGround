@@ -1245,6 +1245,43 @@ export function createWorld(scene, renderer) {
     return { group, layers, glow: gs, scale, phase: rand() * 10 };
   }
 
+  /* ---------- encounter theming (smoothly blended in update) ---------- */
+  const DEFAULT_THEME = {
+    top: 0x071231,
+    mid: 0x383c8d,
+    horizon: 0xff8f78,
+    below: 0x221a54,
+    sun: 0xffd9a3,
+    cloud: 0xffc5b6,
+    fog: 0xd98786,
+    hemiSky: 0xb9dcff,
+    hemiGround: 0x5e416b,
+    key: 0xffe2b8,
+    fill: 0x78b8ff,
+    exposure: 1.08,
+    rune: 0x9ffcff,
+    pulse: 0xff5b9d,
+    crystal: 0x58e7f2,
+    crystalEmissive: 0x1bcedd,
+  };
+  const themeTarget = {};
+  const themeKeys = Object.keys(DEFAULT_THEME);
+  for (const k of themeKeys) {
+    themeTarget[k] = new THREE.Color(DEFAULT_THEME[k]);
+  }
+  themeTarget.exposure = DEFAULT_THEME.exposure;
+  let themeActive = false;
+
+  function applyTheme(theme) {
+    const merged = { ...DEFAULT_THEME, ...(theme || {}) };
+    for (const k of themeKeys) {
+      if (k === 'exposure') continue;
+      themeTarget[k].set(merged[k]);
+    }
+    themeTarget.exposure = merged.exposure;
+    themeActive = true;
+  }
+
   const _matrix = new THREE.Matrix4();
   const _quat = new THREE.Quaternion();
   const _euler = new THREE.Euler();
@@ -1252,6 +1289,25 @@ export function createWorld(scene, renderer) {
   const _scale = new THREE.Vector3();
 
   function update(dt, time, camera, bossMode = 0) {
+    if (themeActive) {
+      const k = 1 - Math.exp(-2.4 * dt);
+      skyUniforms.uTop.value.lerp(themeTarget.top, k);
+      skyUniforms.uMid.value.lerp(themeTarget.mid, k);
+      skyUniforms.uHorizon.value.lerp(themeTarget.horizon, k);
+      skyUniforms.uBelow.value.lerp(themeTarget.below, k);
+      skyUniforms.uSun.value.lerp(themeTarget.sun, k);
+      skyUniforms.uCloud.value.lerp(themeTarget.cloud, k);
+      scene.fog.color.lerp(themeTarget.fog, k);
+      hemi.color.lerp(themeTarget.hemiSky, k);
+      hemi.groundColor.lerp(themeTarget.hemiGround, k);
+      key.color.lerp(themeTarget.key, k);
+      fill.color.lerp(themeTarget.fill, k);
+      runeMat.color.lerp(themeTarget.rune, k);
+      runePulseMat.color.lerp(themeTarget.pulse, k);
+      crystalMat.color.lerp(themeTarget.crystal, k);
+      crystalMat.emissive.lerp(themeTarget.crystalEmissive, k);
+      renderer.toneMappingExposure = THREE.MathUtils.lerp(renderer.toneMappingExposure, themeTarget.exposure, k);
+    }
     sky.position.copy(camera.position);
     skyUniforms.uTime.value = time;
 
@@ -1341,6 +1397,7 @@ export function createWorld(scene, renderer) {
 
   return {
     update,
+    applyTheme,
     getCrystalMaterial: () => crystalMat,
     sunDir: SUN_DIR,
     keyLight: key,

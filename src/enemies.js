@@ -16,7 +16,7 @@ export const ENEMY_TYPES = {
     speed: 2.65,
     damage: 10,
     radius: 0.64,
-    barY: 2.45,
+    barY: 2.95,
     barWidth: 1.05,
     range: 1.75,
     windup: 0.5,
@@ -33,7 +33,7 @@ export const ENEMY_TYPES = {
     speed: 3.85,
     damage: 9,
     radius: 0.54,
-    barY: 3.0,
+    barY: 3.3,
     barWidth: 0.95,
     range: 2.35,
     windup: 0.36,
@@ -50,7 +50,7 @@ export const ENEMY_TYPES = {
     speed: 1.85,
     damage: 17,
     radius: 0.98,
-    barY: 3.3,
+    barY: 3.7,
     barWidth: 1.45,
     range: 2.1,
     windup: 0.7,
@@ -80,82 +80,68 @@ export const ENEMY_TYPES = {
   },
 };
 
-const KIND_STYLE = {
+/** Per-kind palette and silhouette. All rigs share one humanoid skeleton. */
+export const KIND_STYLE = {
   grunt: {
     cloak: 0x35215f,
     cloakDeep: 0x21133e,
-    trim: 0x6b46a2,
+    armor: 0x5a3f96,
+    trim: 0x8a66c9,
     mask: 0xf1dfc6,
     accent: 0xff4f9a,
+    hair: 0xff6cb8,
     scale: new THREE.Vector3(1, 1, 1),
+    blobRadius: 0.62,
+    auraOpacity: 0.12,
+    hand: 'claws',
+    hairLength: 1,
   },
   stalker: {
     cloak: 0x20265d,
     cloakDeep: 0x14173d,
-    trim: 0x3f4d9e,
+    armor: 0x36458a,
+    trim: 0x5874cc,
     mask: 0xd9d3ee,
     accent: 0xff5478,
+    hair: 0x7b95ff,
     scale: new THREE.Vector3(0.8, 1.13, 0.8),
+    blobRadius: 0.5,
+    auraOpacity: 0.15,
+    hand: 'blades',
+    hairLength: 1.32,
   },
   brute: {
-    cloak: 0x2b1b49,
+    cloak: 0x36204e,
     cloakDeep: 0x1a0f31,
-    trim: 0x7c4e8f,
+    armor: 0x7c4e8f,
+    trim: 0xc08a4a,
     mask: 0xeed5b5,
-    accent: 0xff4b72,
+    accent: 0xff7a4d,
+    hair: 0xffb45c,
     scale: new THREE.Vector3(1.28, 1.23, 1.2),
+    blobRadius: 0.95,
+    auraOpacity: 0.16,
+    hand: 'fists',
+    hairLength: 0.82,
   },
   boss: {
-    cloak: 0x1c143c,
+    cloak: 0x241750,
     cloakDeep: 0x100b27,
-    trim: 0x8e68c7,
+    armor: 0x7a58b4,
+    trim: 0xe0b86a,
     mask: 0xf5e7cf,
     accent: 0xff3d8a,
+    hair: 0xff7bc0,
     scale: new THREE.Vector3(2.05, 2.05, 2.05),
+    blobRadius: 1.34,
+    auraOpacity: 0.22,
+    hand: 'claws',
+    hairLength: 1.18,
   },
 };
 
-function makeCloakGeometry(kind) {
-  const points = [
-    [0.03, 0.0],
-    [0.32, 0.03],
-    [0.47, 0.24],
-    [0.52, 0.58],
-    [0.5, 0.9],
-    [0.4, 1.22],
-    [0.27, 1.45],
-    [0.12, 1.6],
-    [0.0, 1.66],
-  ];
-  const geo = new THREE.LatheGeometry(
-    points.map(([x, y]) => new THREE.Vector2(x, y)),
-    kind === 'boss' ? 14 : 11,
-  );
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    const ang = Math.atan2(z, x);
-    if (y < 0.3) {
-      const fade = Math.pow(1 - y / 0.3, 1.15);
-      const wave = Math.sin(ang * 5 + 0.5) * 0.13 + Math.sin(ang * 3 - 0.8) * 0.08;
-      pos.setY(i, y + wave * fade);
-      const pinch = 1 + Math.sin(ang * 4 + 0.3) * 0.07 * fade;
-      pos.setX(i, x * pinch);
-      pos.setZ(i, z * pinch);
-    }
-    // subtle vertical drapery folds
-    const fold = 1 + Math.sin(ang * 6 + y * 1.2) * 0.032 * Math.sin(y * 2.2 + 0.3);
-    pos.setX(i, pos.getX(i) * fold);
-    pos.setZ(i, pos.getZ(i) * fold);
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
-
 function addCurvedHorn(parent, mat, side, cfg = {}) {
-  const { x = 0.23, y = 1.54, z = 0.06, len = 0.42, radius = 0.075, spread = 0.5, sweep = -0.18, curve = 0.35 } = cfg;
+  const { x = 0.2, y = 0.18, z = 0.02, len = 0.38, radius = 0.075, spread = 0.55, sweep = -0.18, curve = 0.35 } = cfg;
   const horn = new THREE.Group();
   horn.position.set(x * side, y, z);
   horn.rotation.set(sweep, 0, -spread * side);
@@ -175,120 +161,213 @@ function addCurvedHorn(parent, mat, side, cfg = {}) {
   return horn;
 }
 
-function addClawHand(pivot, side, style, matBone, matAccent, kind) {
-  const forearmMat = style.armMat;
-  const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(kind === 'brute' ? 0.17 : 0.115, 0.3, 4, 8), forearmMat);
-  sleeve.position.set(0.02 * side, -0.24, 0.05);
-  sleeve.rotation.x = -0.25;
-  addOutline(sleeve, 1.07);
-  pivot.add(sleeve);
-  const hand = new THREE.Mesh(new THREE.SphereGeometry(kind === 'brute' ? 0.24 : 0.145, 10, 8), matBone);
-  hand.position.set(0.02 * side, -0.5, 0.1);
-  if (kind === 'brute') hand.scale.set(1.05, 0.95, 1.05);
+/**
+ * Spiky energy hair: a fan of emissive cones swept up and back from the crown.
+ * Returned group animates as one unit; spikes are scaled in animateEnemyModel.
+ */
+function addSpikyHair(parent, mat, kind, length = 1) {
+  const group = new THREE.Group();
+  group.position.set(0, 0.15, -0.04);
+  const defs =
+    kind === 'brute'
+      ? [
+          { x: 0, y: 0.2, z: -0.05, h: 0.5, r: 0.13, rx: -0.12, rz: 0 },
+          { x: -0.15, y: 0.15, z: -0.02, h: 0.42, r: 0.11, rx: -0.2, rz: 0.44 },
+          { x: 0.15, y: 0.15, z: -0.02, h: 0.42, r: 0.11, rx: -0.2, rz: -0.44 },
+          { x: 0, y: 0.12, z: -0.2, h: 0.46, r: 0.115, rx: -0.85, rz: 0 },
+          { x: -0.2, y: 0.06, z: -0.14, h: 0.36, r: 0.095, rx: -0.62, rz: 0.72 },
+          { x: 0.2, y: 0.06, z: -0.14, h: 0.36, r: 0.095, rx: -0.62, rz: -0.72 },
+        ]
+      : kind === 'stalker'
+        ? [
+            { x: 0, y: 0.2, z: -0.06, h: 0.62, r: 0.085, rx: -0.34, rz: 0 },
+            { x: -0.13, y: 0.17, z: -0.04, h: 0.56, r: 0.078, rx: -0.34, rz: 0.34 },
+            { x: 0.13, y: 0.17, z: -0.04, h: 0.56, r: 0.078, rx: -0.34, rz: -0.34 },
+            { x: -0.22, y: 0.08, z: -0.1, h: 0.46, r: 0.07, rx: -0.72, rz: 0.7 },
+            { x: 0.22, y: 0.08, z: -0.1, h: 0.46, r: 0.07, rx: -0.72, rz: -0.7 },
+            { x: 0, y: 0.1, z: -0.2, h: 0.58, r: 0.08, rx: -1.02, rz: 0 },
+            { x: -0.12, y: 0.04, z: -0.22, h: 0.42, r: 0.065, rx: -1.15, rz: 0.38 },
+            { x: 0.12, y: 0.04, z: -0.22, h: 0.42, r: 0.065, rx: -1.15, rz: -0.38 },
+          ]
+        : kind === 'boss'
+          ? [
+              { x: 0, y: 0.22, z: -0.06, h: 0.66, r: 0.1, rx: -0.18, rz: 0 },
+              { x: -0.14, y: 0.18, z: -0.04, h: 0.58, r: 0.09, rx: -0.24, rz: 0.36 },
+              { x: 0.14, y: 0.18, z: -0.04, h: 0.58, r: 0.09, rx: -0.24, rz: -0.36 },
+              { x: -0.23, y: 0.09, z: -0.1, h: 0.5, r: 0.082, rx: -0.62, rz: 0.74 },
+              { x: 0.23, y: 0.09, z: -0.1, h: 0.5, r: 0.082, rx: -0.62, rz: -0.74 },
+              { x: 0, y: 0.12, z: -0.22, h: 0.62, r: 0.09, rx: -0.98, rz: 0 },
+              { x: -0.13, y: 0.05, z: -0.22, h: 0.46, r: 0.075, rx: -1.1, rz: 0.4 },
+              { x: 0.13, y: 0.05, z: -0.22, h: 0.46, r: 0.075, rx: -1.1, rz: -0.4 },
+            ]
+          : [
+              { x: 0, y: 0.2, z: -0.05, h: 0.55, r: 0.095, rx: -0.16, rz: 0 },
+              { x: -0.14, y: 0.17, z: -0.03, h: 0.46, r: 0.084, rx: -0.2, rz: 0.4 },
+              { x: 0.14, y: 0.17, z: -0.03, h: 0.46, r: 0.084, rx: -0.2, rz: -0.4 },
+              { x: -0.22, y: 0.08, z: -0.1, h: 0.4, r: 0.076, rx: -0.58, rz: 0.78 },
+              { x: 0.22, y: 0.08, z: -0.1, h: 0.4, r: 0.076, rx: -0.58, rz: -0.78 },
+              { x: 0, y: 0.12, z: -0.22, h: 0.48, r: 0.08, rx: -1.0, rz: 0 },
+              { x: -0.12, y: 0.05, z: -0.22, h: 0.36, r: 0.068, rx: -1.12, rz: 0.38 },
+              { x: 0.12, y: 0.05, z: -0.22, h: 0.36, r: 0.068, rx: -1.12, rz: -0.38 },
+            ];
+
+  const spikes = [];
+  for (const d of defs) {
+    const h = d.h * length;
+    const geo = new THREE.ConeGeometry(d.r, h, 5);
+    geo.translate(0, h / 2, 0);
+    const spike = new THREE.Mesh(geo, mat);
+    spike.position.set(d.x, d.y, d.z);
+    spike.rotation.set(d.rx, 0, d.rz);
+    spike.castShadow = false;
+    spike.receiveShadow = false;
+    group.add(spike);
+    spikes.push(spike);
+  }
+  parent.add(group);
+  return { group, spikes };
+}
+
+function addArm(parent, side, style, mats, kind) {
+  const { giMat, giDeepMat, armorMat, boneMat, trimMat, accentMat, goldMat } = mats;
+  const pivot = new THREE.Group();
+  const shoulderX = kind === 'brute' ? 0.49 : 0.44;
+  pivot.position.set(shoulderX * side, 1.6, 0.02);
+
+  // Pauldron
+  const pauldron = new THREE.Mesh(
+    new THREE.SphereGeometry(kind === 'brute' || kind === 'boss' ? 0.22 : 0.17, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62),
+    kind === 'brute' || kind === 'boss' ? armorMat : trimMat,
+  );
+  pauldron.scale.set(kind === 'brute' ? 1.25 : 1.05, 0.78, 1.1);
+  pauldron.position.y = 0.04;
+  pauldron.rotation.z = -0.25 * side;
+  addOutline(pauldron, 1.07);
+  pivot.add(pauldron);
+
+  const upper = new THREE.Mesh(
+    new THREE.CapsuleGeometry(kind === 'brute' ? 0.145 : 0.11, 0.22, 4, 8),
+    giMat,
+  );
+  upper.position.y = -0.2;
+  addOutline(upper, 1.07);
+  pivot.add(upper);
+
+  const elbow = new THREE.Mesh(new THREE.SphereGeometry(kind === 'brute' ? 0.15 : 0.115, 10, 8), armorMat);
+  elbow.position.set(0, -0.38, 0.015);
+  addOutline(elbow, 1.06);
+  pivot.add(elbow);
+
+  const forearm = new THREE.Mesh(
+    new THREE.CapsuleGeometry(kind === 'brute' ? 0.14 : 0.1, 0.22, 4, 8),
+    giDeepMat,
+  );
+  forearm.position.y = -0.54;
+  addOutline(forearm, 1.07);
+  pivot.add(forearm);
+
+  const bracer = new THREE.Mesh(
+    new THREE.CylinderGeometry(kind === 'brute' ? 0.155 : 0.115, kind === 'brute' ? 0.165 : 0.12, 0.12, 8),
+    kind === 'boss' || kind === 'brute' ? goldMat : trimMat,
+  );
+  bracer.position.y = -0.5;
+  pivot.add(bracer);
+
+  const handR = kind === 'brute' ? 0.185 : kind === 'boss' ? 0.145 : 0.125;
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(handR, 10, 8), boneMat);
+  hand.position.set(0, -0.72, 0.06);
+  hand.scale.set(1, 0.95, 1.08);
   addOutline(hand, 1.07);
   pivot.add(hand);
 
-  if (kind === 'blades') {
-    // Mantis-like sickle blades folded forward
+  if (style.hand === 'blades') {
+    // Twin rift sickles folded forward from the forearm
     for (let i = 0; i < 2; i++) {
-      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.92, 4), matAccent);
-      blade.position.set(0.02 * side + i * 0.09 * side, -0.49, 0.52 - i * 0.12);
-      blade.rotation.x = Math.PI / 2 - 0.25 + i * 0.16;
-      blade.rotation.z = 0.12 * side;
-      blade.scale.set(0.75, 1, 0.55);
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.78, 4), accentMat);
+      blade.position.set((i - 0.5) * 0.11, -0.62, 0.43 - i * 0.12);
+      blade.rotation.x = Math.PI / 2 - 0.32 + i * 0.2;
+      blade.rotation.z = 0.1 * side;
+      blade.scale.set(0.72, 1, 0.5);
       addOutline(blade, 1.08);
       pivot.add(blade);
     }
-  } else if (kind === 'fists') {
-    for (let i = 0; i < 3; i++) {
-      const knuckle = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.22, 5), matBone);
-      knuckle.position.set((i - 1) * 0.12 * side * 0.9, -0.52, 0.3);
+  } else if (style.hand === 'fists') {
+    for (let i = -1; i <= 1; i++) {
+      const knuckle = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.2, 5), boneMat);
+      knuckle.position.set(i * 0.11, -0.72, 0.23);
       knuckle.rotation.x = Math.PI / 2;
       pivot.add(knuckle);
     }
   } else {
-    // Long bony fingers
-    const fingerLen = kind === 'boss' ? 0.38 : 0.25;
+    const fingerLen = kind === 'boss' ? 0.3 : 0.22;
     for (let i = -1; i <= 1; i++) {
-      const finger = new THREE.Mesh(new THREE.ConeGeometry(kind === 'boss' ? 0.055 : 0.045, fingerLen, 5), matBone);
-      finger.position.set(0.02 * side + i * 0.085, -0.6, 0.2 + Math.abs(i) * -0.02);
-      finger.rotation.x = 0.95 + Math.abs(i) * 0.16;
-      finger.rotation.z = -i * 0.22;
+      const finger = new THREE.Mesh(new THREE.ConeGeometry(kind === 'boss' ? 0.045 : 0.038, fingerLen, 5), boneMat);
+      finger.position.set(i * 0.075, -0.8, 0.15);
+      finger.rotation.x = 0.95 + Math.abs(i) * 0.15;
+      finger.rotation.z = -i * 0.2;
       addOutline(finger, 1.08);
       pivot.add(finger);
     }
   }
+
+  if (kind === 'boss') {
+    for (let k = 0; k < 2; k++) {
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.38, 5), trimMat);
+      sp.position.set((0.16 + k * 0.1) * side, 0.2 + k * 0.06, -0.05);
+      sp.rotation.z = -(0.45 + k * 0.28) * side;
+      addOutline(sp, 1.08);
+      pivot.add(sp);
+    }
+  }
+
+  parent.add(pivot);
+  return pivot;
 }
 
-function addAntlers(parent, mat, matTip) {
-  const buildSide = (side) => {
-    const mainPts = [
-      new THREE.Vector3(0.17 * side, 1.46, 0.02),
-      new THREE.Vector3(0.36 * side, 1.62, -0.04),
-      new THREE.Vector3(0.48 * side, 1.86, -0.08),
-      new THREE.Vector3(0.44 * side, 2.14, -0.12),
-      new THREE.Vector3(0.26 * side, 2.42, -0.16),
-      new THREE.Vector3(0.1 * side, 2.58, -0.18),
-    ];
-    const branches = [
-      [
-        new THREE.Vector3(0.44 * side, 1.82, -0.07),
-        new THREE.Vector3(0.64 * side, 1.9, -0.08),
-        new THREE.Vector3(0.8 * side, 2.06, -0.1),
-        new THREE.Vector3(0.88 * side, 2.32, -0.12),
-      ],
-      [
-        new THREE.Vector3(0.47 * side, 2.02, -0.1),
-        new THREE.Vector3(0.68 * side, 2.16, -0.12),
-        new THREE.Vector3(0.78 * side, 2.42, -0.14),
-        new THREE.Vector3(0.72 * side, 2.68, -0.16),
-      ],
-      [
-        new THREE.Vector3(0.34 * side, 2.28, -0.14),
-        new THREE.Vector3(0.48 * side, 2.52, -0.17),
-        new THREE.Vector3(0.44 * side, 2.78, -0.18),
-      ],
-    ];
-    const addTube = (pts, r0, r1) => {
-      const curve = new THREE.CatmullRomCurve3(pts);
-      const geo = new THREE.TubeGeometry(curve, 14, 1, 6, false);
-      // Taper tube manually along its length
-      const pos = geo.attributes.position;
-      const center = new THREE.Vector3();
-      for (let i = 0; i < pos.count; i++) {
-        const ring = Math.floor(i / 7);
-        const t = ring / 14;
-        const c = curve.getPoint(Math.min(1, ring / 14));
-        const p = new THREE.Vector3().fromBufferAttribute(pos, i);
-        const off = p.clone().sub(c);
-        // TubeGeometry positions are not centered around the curve per vertex index in a trivial way; approximate radial from curve point
-        const tangent = curve.getTangent(Math.min(1, ring / 14));
-        center.copy(c);
-        const radial = off.clone().addScaledVector(tangent, -off.dot(tangent));
-        if (radial.lengthSq() > 1e-8) {
-          const targetR = THREE.MathUtils.lerp(r0, r1, t);
-          radial.setLength(targetR);
-          // reconstruct p = curvePoint + radial, removing original unit tube offset direction's base curve calc mismatch
-          pos.setXYZ(i, center.x + radial.x, center.y + radial.y, center.z + radial.z);
-        }
-      }
-      geo.computeVertexNormals();
-      const mesh = new THREE.Mesh(geo, mat);
-      addOutline(mesh, 1.09);
-      parent.add(mesh);
-      // Tip ornament
-      const tip = pts[pts.length - 1];
-      const tipMesh = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 5), matTip);
-      tipMesh.position.copy(tip);
-      parent.add(tipMesh);
-    };
-    addTube(mainPts, 0.085, 0.02);
-    addTube(branches[0], 0.06, 0.015);
-    addTube(branches[1], 0.055, 0.015);
-    addTube(branches[2], 0.045, 0.012);
-  };
-  buildSide(1);
-  buildSide(-1);
+function addBossScythe(armR, mats) {
+  const { goldMat } = mats;
+  const scythe = new THREE.Group();
+  scythe.position.set(0.04, -0.68, 0.08);
+  scythe.rotation.set(0.1, 0, -0.1);
+
+  const poleMat = toon(0x2a1b4f, { rim: 0xff3d8a, rimStrength: 0.55, ramp: RAMPS.three, flatShading: true });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, 2.7, 6), poleMat);
+  pole.position.y = 0.78;
+  addOutline(pole, 1.08);
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.5, 6), goldMat);
+  grip.position.y = 0.08;
+  const butt = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.32, 5), goldMat);
+  butt.position.y = -0.72;
+  butt.rotation.x = Math.PI;
+  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), goldMat);
+  finial.position.y = 2.12;
+  finial.scale.set(1, 1.2, 1);
+  addOutline(finial, 1.08);
+
+  const bladeShape = new THREE.Shape();
+  bladeShape.moveTo(0.02, 2.08);
+  bladeShape.quadraticCurveTo(0.36, 2.32, 0.8, 2.12);
+  bladeShape.quadraticCurveTo(1.16, 1.92, 1.32, 1.38);
+  bladeShape.quadraticCurveTo(1.06, 1.8, 0.74, 1.9);
+  bladeShape.quadraticCurveTo(0.42, 2.02, 0.1, 1.86);
+  bladeShape.closePath();
+  const sbGeo = new THREE.ExtrudeGeometry(bladeShape, { depth: 0.11, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.03, bevelSegments: 1, steps: 1 });
+  sbGeo.translate(0, 0, -0.055);
+  const bladeMat = toon(0xff79b5, {
+    emissive: 0xff2f86,
+    emissiveIntensity: 1.05,
+    rim: 0xffffff,
+    rimStrength: 0.9,
+    rimPower: 1.8,
+    ramp: RAMPS.vivid,
+  });
+  const blade = new THREE.Mesh(sbGeo, bladeMat);
+  addOutline(blade, 1.035);
+  const bladeGlow = makeGlowSprite(0xff3d8a, 1.5, 0.5);
+  bladeGlow.position.set(0.78, 1.94, 0);
+  scythe.add(pole, grip, butt, finial, blade, bladeGlow);
+  armR.add(scythe);
+  return { scythe, bladeMat, bladeGlow, poleMat };
 }
 
 function makeHealthBar(width, accentCss = '#ff4f9a') {
@@ -364,22 +443,32 @@ export function createEnemyModel(type) {
     return m;
   };
 
-  const cloakMat = track(
+  const giMat = track(
     toon(style.cloak, {
       rim: style.accent,
-      rimStrength: type === 'boss' ? 0.72 : 0.58,
+      rimStrength: type === 'boss' ? 0.7 : 0.55,
       rimPower: 2.0,
       ramp: RAMPS.three,
       flatShading: true,
       side: THREE.DoubleSide,
     }),
   );
-  const cloakDeepMat = track(
+  const giDeepMat = track(
     toon(style.cloakDeep, {
       rim: style.accent,
       rimStrength: 0.42,
       rimPower: 2.1,
       ramp: RAMPS.soft,
+      flatShading: true,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const armorMat = track(
+    toon(style.armor, {
+      rim: style.accent,
+      rimStrength: 0.6,
+      rimPower: 2.0,
+      ramp: RAMPS.three,
       flatShading: true,
     }),
   );
@@ -388,282 +477,304 @@ export function createEnemyModel(type) {
   const accentMat = track(
     toon(style.accent, {
       emissive: style.accent,
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.6,
       rim: 0xffe3f2,
       rimStrength: 0.7,
       ramp: RAMPS.vivid,
     }),
   );
   const goldMat = track(toon(0xffc25a, { rim: 0xfff0c0, rimStrength: 0.6, ramp: RAMPS.vivid }));
-  style.armMat = cloakMat;
+  const hairMat = track(
+    toon(style.hair, {
+      emissive: style.hair,
+      emissiveIntensity: 1.15,
+      rim: 0xffffff,
+      rimStrength: 0.8,
+      rimPower: 1.8,
+      ramp: RAMPS.vivid,
+    }),
+  );
+  const coreMat = unlit(style.accent, { toneMapped: false });
+  const eyeMat = unlit(style.accent, { toneMapped: false });
+  const eyeWhiteMat = unlit(0xffe3ee, { toneMapped: false });
 
-  /* ---------------- floating cloak body ---------------- */
-  const cloak = new THREE.Mesh(makeCloakGeometry(type), cloakMat);
-  addOutline(cloak, 1.045);
-  visual.add(cloak);
+  const mset = { giMat, giDeepMat, armorMat, trimMat, boneMat, accentMat, goldMat, hairMat };
 
-  // Hem tatter spikes
-  const tatterCount = type === 'boss' ? 9 : 6;
-  for (let i = 0; i < tatterCount; i++) {
-    const a = (i / tatterCount) * Math.PI * 2 + 0.35;
-    const rad = 0.3 + Math.sin(i * 2.4) * 0.09;
-    const wisp = new THREE.Mesh(new THREE.ConeGeometry(0.115, 0.52 + Math.sin(i * 1.7) * 0.14, 5), cloakDeepMat);
-    wisp.position.set(Math.cos(a) * rad, -0.17 - Math.sin(i * 2.1) * 0.06, Math.sin(a) * rad);
-    wisp.rotation.z = Math.PI + Math.cos(a) * 0.28;
-    wisp.rotation.x = -Math.sin(a) * 0.28;
-    wisp.rotation.y = Math.sin(i);
-    addOutline(wisp, 1.07);
-    visual.add(wisp);
+  /* ---------------- legs ---------------- */
+  const buildLeg = (side) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(0.19 * side, 0.86, 0);
+    const thighRadius = type === 'brute' ? 0.16 : type === 'stalker' ? 0.115 : 0.135;
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(thighRadius, 0.3, 4, 8), giMat);
+    thigh.position.y = -0.2;
+    addOutline(thigh, 1.07);
+    const shinRadius = type === 'brute' ? 0.14 : type === 'stalker' ? 0.095 : 0.115;
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(shinRadius, 0.3, 4, 8), giDeepMat);
+    shin.position.set(0, -0.56, 0.015);
+    addOutline(shin, 1.07);
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(shinRadius * 1.2, 10, 8), armorMat);
+    knee.position.set(0, -0.4, 0.05);
+    knee.scale.set(1, 0.9, 1.05);
+    addOutline(knee, 1.06);
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), trimMat);
+    foot.position.set(0, -0.79, 0.075);
+    foot.scale.set(1, 0.6, 1.5);
+    addOutline(foot, 1.07);
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(shinRadius * 1.12, 0.035, 6, 14), trimMat);
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.set(0, -0.68, 0.015);
+    pivot.add(thigh, knee, shin, cuff, foot);
+    visual.add(pivot);
+    return pivot;
+  };
+  const legL = buildLeg(-1);
+  const legR = buildLeg(1);
+
+  /* ---------------- torso ---------------- */
+  const torso = new THREE.Group();
+  torso.position.y = 0.98;
+  visual.add(torso);
+
+  const skirtH = type === 'boss' ? 0.56 : type === 'brute' ? 0.46 : 0.4;
+  const skirt = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.31, type === 'brute' || type === 'boss' ? 0.52 : 0.45, skirtH, 12, 1, true),
+    giDeepMat,
+  );
+  skirt.position.y = 0.02;
+  addOutline(skirt, 1.05);
+  torso.add(skirt);
+
+  const hipBelt = new THREE.Mesh(new THREE.TorusGeometry(0.325, 0.06, 7, 20), type === 'boss' || type === 'brute' ? goldMat : trimMat);
+  hipBelt.rotation.x = Math.PI / 2;
+  hipBelt.position.y = 0.08;
+  torso.add(hipBelt);
+
+  const bodyRadius = type === 'brute' ? 0.4 : type === 'boss' ? 0.36 : type === 'stalker' ? 0.29 : 0.33;
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(bodyRadius, 0.4, 6, 12), giMat);
+  body.position.y = 0.38;
+  body.scale.set(1, 1, 0.82);
+  addOutline(body, 1.045);
+  torso.add(body);
+
+  const chest = new THREE.Mesh(
+    new THREE.SphereGeometry(bodyRadius * 1.02, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.78),
+    type === 'boss' || type === 'brute' || type === 'stalker' ? armorMat : trimMat,
+  );
+  chest.position.set(0, 0.46, 0.1);
+  chest.scale.set(1.04, 0.8, 0.68);
+  addOutline(chest, 1.05);
+  torso.add(chest);
+
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(bodyRadius * 0.72, 0.045, 6, 18), type === 'boss' ? goldMat : trimMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.y = 0.68;
+  torso.add(collar);
+
+  // Glowing chest core
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.105, 0), coreMat);
+  core.scale.set(0.82, 1.3, 0.5);
+  core.position.set(0, 0.46, bodyRadius * 0.84 + 0.06);
+  torso.add(core);
+  const coreGlow = makeGlowSprite(style.accent, type === 'boss' ? 1.25 : 0.68, 0.6);
+  coreGlow.position.copy(core.position);
+  torso.add(coreGlow);
+
+  /* ---------------- shoulders / mantle ---------------- */
+  if (type === 'brute') {
+    const mantle = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.55, 0.3, 10, 1, true), armorMat);
+    mantle.position.y = 0.65;
+    addOutline(mantle, 1.045);
+    torso.add(mantle);
+  } else if (type === 'boss') {
+    const mantle = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.66, 0.32, 12, 1, true), armorMat);
+    mantle.position.y = 0.66;
+    addOutline(mantle, 1.045);
+    torso.add(mantle);
+    const gorget = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.05, 6, 18, Math.PI), goldMat);
+    gorget.rotation.set(Math.PI / 2 - 0.25, 0, Math.PI);
+    gorget.position.set(0, 0.66, 0.2);
+    torso.add(gorget);
   }
 
-  // Chest core
-  const coreMat = unlit(style.accent, { toneMapped: false });
-  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.115, 0), coreMat);
-  core.scale.set(0.82, 1.3, 0.5);
-  core.position.set(0, 1.0, type === 'boss' ? 0.51 : 0.48);
-  visual.add(core);
-  const coreGlow = makeGlowSprite(style.accent, type === 'boss' ? 1.25 : 0.62, 0.62);
-  coreGlow.position.copy(core.position);
-  visual.add(coreGlow);
+  /* ---------------- head ---------------- */
+  const head = new THREE.Group();
+  head.position.y = 1.98;
+  visual.add(head);
 
-  /* ---------------- hood + mask ---------------- */
-  const hood = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 10), cloakDeepMat);
-  hood.scale.set(1.0, 1.12, 0.9);
-  hood.position.set(0, 1.3, -0.04);
+  const hood = new THREE.Mesh(new THREE.SphereGeometry(0.305, 14, 10), giDeepMat);
+  hood.position.set(0, 0.03, -0.055);
+  hood.scale.set(1.04, 1.08, 1);
   addOutline(hood, 1.055);
-  visual.add(hood);
+  head.add(hood);
 
-  // Hood peak curling backward
-  const hoodPeak = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.58, 7), cloakDeepMat);
-  hoodPeak.position.set(0, 1.64, -0.16);
-  hoodPeak.rotation.x = -0.78;
-  addOutline(hoodPeak, 1.07);
-  visual.add(hoodPeak);
-
-  // Cowl rim encircling the face
-  const cowl = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.085, 7, 18, Math.PI * 1.42), trimMat);
-  cowl.rotation.set(0.08, 0, Math.PI * 1.29);
-  cowl.position.set(0, 1.33, 0.2);
-  addOutline(cowl, 1.06);
-  visual.add(cowl);
-
-  const mask = new THREE.Mesh(new THREE.SphereGeometry(0.238, 14, 11), boneMat);
-  mask.scale.set(0.92, 1.14, 0.5);
-  mask.position.set(0, 1.31, 0.255);
+  const mask = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10), boneMat);
+  mask.position.set(0, 0, 0.13);
+  mask.scale.set(0.9 * (type === 'brute' ? 1.08 : 1), 1.06, 0.55);
   addOutline(mask, 1.06);
-  visual.add(mask);
+  head.add(mask);
 
-  // Forehead sigil and nose ridge
-  const sigil = new THREE.Mesh(new THREE.OctahedronGeometry(0.058, 0), accentMat);
-  sigil.scale.set(0.86, 1.3, 0.4);
-  sigil.position.set(0, 1.47, 0.365);
-  visual.add(sigil);
-  const noseRidge = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.17, 4), boneMat);
-  noseRidge.position.set(0, 1.27, 0.38);
+  const sigil = new THREE.Mesh(new THREE.OctahedronGeometry(0.056, 0), accentMat);
+  sigil.scale.set(0.82, 1.28, 0.38);
+  sigil.position.set(0, 0.135, 0.275);
+  head.add(sigil);
+
+  const noseRidge = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.15, 4), boneMat);
+  noseRidge.position.set(0, -0.01, 0.3);
   noseRidge.rotation.x = 0.25;
-  visual.add(noseRidge);
+  head.add(noseRidge);
 
-  const eyeMat = unlit(style.accent, { toneMapped: false });
-  const eyeWhite = unlit(0xffe3ee, { toneMapped: false });
-  const eyesGeo = new THREE.SphereGeometry(0.052, 8, 6);
   const eyePositions =
     type === 'boss'
       ? [
-          [-0.09, 1.37, 0.35, 1.45, 0.52, 0.36, 0.26],
-          [0.09, 1.37, 0.35, 1.45, 0.52, 0.36, -0.26],
-          [-0.145, 1.43, 0.325, 0.7, 0.36, 0.3, 0.38],
-          [0.145, 1.43, 0.325, 0.7, 0.36, 0.3, -0.38],
+          [-0.085, 0.035, 0.272, 1.45, 0.52, 0.36, 0.26],
+          [0.085, 0.035, 0.272, 1.45, 0.52, 0.36, -0.26],
+          [-0.135, 0.095, 0.25, 0.68, 0.34, 0.28, 0.38],
+          [0.135, 0.095, 0.25, 0.68, 0.34, 0.28, -0.38],
         ]
       : type === 'stalker'
         ? [
-            [-0.082, 1.35, 0.357, 1.3, 0.48, 0.34, 0.22],
-            [0.082, 1.35, 0.357, 1.3, 0.48, 0.34, -0.22],
-            [0, 1.43, 0.345, 0.52, 0.8, 0.3, 0],
+            [-0.076, 0.02, 0.278, 1.32, 0.48, 0.34, 0.22],
+            [0.076, 0.02, 0.278, 1.32, 0.48, 0.34, -0.22],
+            [0, 0.095, 0.265, 0.5, 0.76, 0.3, 0],
           ]
         : [
-            [-0.088, 1.35, 0.357, 1.45, 0.52, 0.34, 0.22],
-            [0.088, 1.35, 0.357, 1.45, 0.52, 0.34, -0.22],
+            [-0.08, 0.025, 0.278, 1.45, 0.52, 0.34, 0.22],
+            [0.08, 0.025, 0.278, 1.45, 0.52, 0.34, -0.22],
           ];
+  const eyesGeo = new THREE.SphereGeometry(0.05, 8, 6);
   for (const [x, y, z, sx, sy, sz, rz] of eyePositions) {
     const eye = new THREE.Mesh(eyesGeo, eyeMat);
     eye.position.set(x, y, z);
     eye.scale.set(sx, sy, sz);
     eye.rotation.z = rz;
-    visual.add(eye);
-    // tiny bright pip inside the eye
-    const pip = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 4), eyeWhite);
-    pip.position.set(x, y, z + 0.022);
+    head.add(eye);
+    const pip = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 4), eyeWhiteMat);
+    pip.position.set(x, y, z + 0.016);
     pip.scale.set(1.2, 0.9, 0.4);
-    visual.add(pip);
+    head.add(pip);
   }
-  const faceGlow = makeGlowSprite(style.accent, type === 'boss' ? 1.9 : 0.85, 0.5);
-  faceGlow.position.set(0, 1.34, 0.46);
-  visual.add(faceGlow);
+  const faceGlow = makeGlowSprite(style.accent, type === 'boss' ? 1.9 : 0.8, 0.45);
+  faceGlow.position.set(0, 0.03, 0.32);
+  head.add(faceGlow);
 
-  /* ---------------- horns / crown ---------------- */
+  // Horns / crown
   if (type === 'grunt') {
     for (const side of [-1, 1]) {
-      addCurvedHorn(visual, trimMat, side, { x: 0.22, y: 1.54, z: 0.07, len: 0.36, radius: 0.075, spread: 0.55, sweep: -0.2, curve: 0.32 });
+      addCurvedHorn(head, trimMat, side, { x: 0.2, y: 0.18, z: -0.01, len: 0.32, radius: 0.07, spread: 0.55, sweep: -0.18, curve: 0.32 });
     }
   } else if (type === 'stalker') {
     for (const side of [-1, 1]) {
-      addCurvedHorn(visual, cloakDeepMat, side, { x: 0.2, y: 1.5, z: 0.04, len: 0.62, radius: 0.07, spread: 0.68, sweep: -0.35, curve: 0.58 });
+      addCurvedHorn(head, giDeepMat, side, { x: 0.19, y: 0.15, z: -0.03, len: 0.5, radius: 0.065, spread: 0.68, sweep: -0.32, curve: 0.58 });
     }
   } else if (type === 'brute') {
     for (const side of [-1, 1]) {
-      addCurvedHorn(visual, goldenHornMat(style, track), side, { x: 0.25, y: 1.5, z: 0.05, len: 0.52, radius: 0.115, spread: 0.95, sweep: -0.1, curve: 0.72 });
-      addCurvedHorn(visual, trimMat, side, { x: 0.32, y: 1.38, z: 0.02, len: 0.28, radius: 0.065, spread: 1.15, sweep: 0.2, curve: 0.32 });
+      addCurvedHorn(head, trimMat, side, { x: 0.23, y: 0.14, z: -0.01, len: 0.44, radius: 0.11, spread: 0.92, sweep: -0.1, curve: 0.68 });
+      addCurvedHorn(head, armorMat, side, { x: 0.29, y: 0.02, z: -0.04, len: 0.26, radius: 0.06, spread: 1.1, sweep: 0.2, curve: 0.3 });
     }
-    // Heavy mantle across the shoulders
-    const mantle = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.56, 0.32, 10, 1, true), trimMat);
-    mantle.position.y = 1.2;
-    addOutline(mantle, 1.05);
-    visual.add(mantle);
   } else if (type === 'boss') {
-    addAntlers(visual, goldMat, accentMat);
-    // Crown circlet
-    const circlet = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.065, 7, 20), goldMat);
-    circlet.rotation.x = Math.PI / 2 - 0.16;
-    circlet.position.set(0, 1.64, -0.01);
-    addOutline(circlet, 1.07);
-    visual.add(circlet);
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2;
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.34 + (i % 2) * 0.14, 5), goldMat);
-      spike.position.set(Math.cos(a) * 0.33, 1.84 + (i % 2) * 0.05, Math.sin(a) * 0.33 - 0.01);
-      spike.rotation.z = -Math.cos(a) * 0.2;
-      spike.rotation.x = Math.sin(a) * 0.2;
-      addOutline(spike, 1.08);
-      visual.add(spike);
-      if (i % 2 === 0) {
-        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), accentMat);
-        gem.position.set(Math.cos(a) * 0.34, 1.77, Math.sin(a) * 0.34 + 0.09);
-        visual.add(gem);
-      }
-    }
-    // Royal mantle
-    const mantle = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.75, 0.42, 12, 1, true), trimMat);
-    mantle.position.y = 1.35;
-    addOutline(mantle, 1.045);
-    visual.add(mantle);
     for (const side of [-1, 1]) {
-      const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.29, 10, 8), goldMat);
-      pauldron.scale.set(1.15, 0.74, 1.05);
-      pauldron.position.set(0.55 * side, 1.47, 0.02);
-      pauldron.rotation.z = -0.3 * side;
-      addOutline(pauldron, 1.06);
-      visual.add(pauldron);
-      // upward mantle spikes
-      for (let k = 0; k < 2; k++) {
-        const sp = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.4, 5), trimMat);
-        sp.position.set((0.44 + k * 0.16) * side, 1.72 + k * 0.04, -0.08);
-        sp.rotation.z = -(0.5 + k * 0.25) * side;
-        addOutline(sp, 1.08);
-        visual.add(sp);
+      addCurvedHorn(head, goldMat, side, { x: 0.24, y: 0.16, z: -0.02, len: 0.62, radius: 0.085, spread: 0.62, sweep: -0.18, curve: 0.62 });
+      addCurvedHorn(head, trimMat, side, { x: 0.29, y: 0.02, z: -0.05, len: 0.38, radius: 0.058, spread: 0.98, sweep: 0.1, curve: 0.42 });
+    }
+    const circlet = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.055, 7, 20), goldMat);
+    circlet.rotation.x = Math.PI / 2 - 0.14;
+    circlet.position.set(0, 0.2, 0);
+    addOutline(circlet, 1.07);
+    head.add(circlet);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.26 + (i % 2) * 0.1, 5), goldMat);
+      spike.position.set(Math.cos(a) * 0.29, 0.34 + (i % 2) * 0.04, Math.sin(a) * 0.29);
+      spike.rotation.z = -Math.cos(a) * 0.18;
+      spike.rotation.x = Math.sin(a) * 0.18;
+      addOutline(spike, 1.08);
+      head.add(spike);
+      if (i % 2 === 0) {
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 0), accentMat);
+        gem.position.set(Math.cos(a) * 0.31, 0.3, Math.sin(a) * 0.31 + 0.04);
+        head.add(gem);
       }
     }
-    // Chest chain / gorget
-    const gorget = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.055, 6, 16, Math.PI), goldMat);
-    gorget.rotation.set(Math.PI / 2 - 0.3, 0, Math.PI);
-    gorget.position.set(0, 1.46, 0.3);
-    visual.add(gorget);
   }
 
-  /* ---------------- arms ---------------- */
-  const armL = new THREE.Group();
-  const armR = new THREE.Group();
-  const armY = type === 'boss' ? 1.16 : 1.12;
-  armL.position.set((type === 'boss' ? 0.53 : type === 'brute' ? 0.51 : 0.45) * -1, armY, 0.05);
-  armR.position.set((type === 'boss' ? 0.53 : type === 'brute' ? 0.51 : 0.45) * 1, armY, 0.05);
-  armL.rotation.set(0.12, 0, 0.22);
-  armR.rotation.set(0.12, 0, -0.22);
-  const handKind = type === 'stalker' ? 'blades' : type === 'brute' ? 'fists' : 'claws';
-  addClawHand(armL, -1, style, boneMat, accentMat, handKind);
-  addClawHand(armR, 1, style, boneMat, accentMat, handKind);
-  visual.add(armL, armR);
+  const hair = addSpikyHair(head, hairMat, type, style.hairLength);
 
-  /* ---------------- boss scythe + orbiting shards ---------------- */
+  /* ---------------- arms ---------------- */
+  const armL = addArm(visual, -1, style, mset, type);
+  const armR = addArm(visual, 1, style, mset, type);
+  armL.rotation.set(0.14, 0, 0.26);
+  armR.rotation.set(0.14, 0, -0.26);
+
+  /* ---------------- boss scythe & orbiting shards ---------------- */
   let scythe = null;
+  let bladeMat = null;
+  let bladeGlow = null;
   let orbit = null;
   const shards = [];
   if (type === 'boss') {
-    scythe = new THREE.Group();
-    scythe.position.set(0.06, -0.52, 0.12);
-    scythe.rotation.set(0.08, 0, -0.08);
-    const poleMat = track(toon(0x2a1b4f, { rim: style.accent, rimStrength: 0.55, ramp: RAMPS.three, flatShading: true }));
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, 2.6, 6), poleMat);
-    pole.position.y = 0.72;
-    addOutline(pole, 1.08);
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.5, 6), goldMat);
-    grip.position.y = 0.05;
-    const butt = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 5), goldMat);
-    butt.position.y = -0.72;
-    butt.rotation.x = Math.PI;
-    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), goldMat);
-    finial.position.y = 2.05;
-    finial.scale.set(1, 1.2, 1);
-    addOutline(finial, 1.08);
-
-    const bladeShape = new THREE.Shape();
-    bladeShape.moveTo(0.02, 2.02);
-    bladeShape.quadraticCurveTo(0.36, 2.25, 0.78, 2.06);
-    bladeShape.quadraticCurveTo(1.12, 1.88, 1.28, 1.36);
-    bladeShape.quadraticCurveTo(1.04, 1.74, 0.72, 1.85);
-    bladeShape.quadraticCurveTo(0.4, 1.96, 0.1, 1.8);
-    bladeShape.closePath();
-    const sbGeo = new THREE.ExtrudeGeometry(bladeShape, { depth: 0.11, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.03, bevelSegments: 1, steps: 1 });
-    sbGeo.translate(0, 0, -0.055);
-    const bladeMat = track(
-      toon(0xff79b5, {
-        emissive: 0xff2f86,
-        emissiveIntensity: 1.05,
-        rim: 0xffffff,
-        rimStrength: 0.9,
-        rimPower: 1.8,
-        ramp: RAMPS.vivid,
-      }),
-    );
-    const blade = new THREE.Mesh(sbGeo, bladeMat);
-    addOutline(blade, 1.035);
-    const bladeGlow = makeGlowSprite(style.accent, 1.5, 0.5);
-    bladeGlow.position.set(0.75, 1.88, 0);
-    scythe.add(pole, grip, butt, finial, blade, bladeGlow);
-    armR.add(scythe);
-
+    ({ scythe, bladeMat, bladeGlow } = addBossScythe(armR, mset));
     orbit = new THREE.Group();
-    orbit.position.y = 0.95;
+    orbit.position.y = 1.32;
     for (let i = 0; i < 3; i++) {
       const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), accentMat);
       shard.scale.set(0.7, 1.55, 0.7);
       const a = (i / 3) * Math.PI * 2;
-      shard.position.set(Math.cos(a) * 1.1, Math.sin(a * 2) * 0.16, Math.sin(a) * 1.1);
+      shard.position.set(Math.cos(a) * 1.05, Math.sin(a * 2) * 0.15, Math.sin(a) * 1.05);
       addOutline(shard, 1.1);
       orbit.add(shard);
       shards.push(shard);
-      const sg = makeGlowSprite(style.accent, 0.8, 0.45);
+      const sg = makeGlowSprite(style.accent, 0.8, 0.42);
       sg.position.copy(shard.position);
       orbit.add(sg);
     }
     visual.add(orbit);
   }
 
-  /* ---------------- shadow blob / aura ---------------- */
-  const blobMat = new THREE.MeshBasicMaterial({
-    color: 0x160c28,
+  /* ---------------- glowing aura shell ---------------- */
+  const auraColor = style.accent;
+  const auraMat = new THREE.MeshBasicMaterial({
+    color: auraColor,
     transparent: true,
-    opacity: type === 'boss' ? 0.42 : 0.32,
+    opacity: style.auraOpacity,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+  const auraInnerMat = auraMat.clone();
+  const auraGeo = new THREE.CylinderGeometry(0.26, 0.95, 3.05, 12, 1, true);
+  auraGeo.translate(0, 1.52, 0);
+  const aura = new THREE.Mesh(auraGeo, auraMat);
+  const auraInnerGeo = new THREE.CylinderGeometry(0.18, 0.6, 2.45, 10, 1, true);
+  auraInnerGeo.translate(0, 1.24, 0);
+  const auraInner = new THREE.Mesh(auraInnerGeo, auraInnerMat);
+  aura.renderOrder = 3;
+  auraInner.renderOrder = 3;
+  aura.userData.noShadow = true;
+  auraInner.userData.noShadow = true;
+  auraInnerMat.opacity = style.auraOpacity * 1.7;
+  const auraGroup = new THREE.Group();
+  auraGroup.add(aura, auraInner);
+  visual.add(auraGroup);
+
+  /* ---------------- ground shadow & boss ring ---------------- */
+  const blobMat = new THREE.MeshBasicMaterial({
+    color: 0x0a0618,
+    transparent: true,
+    opacity: type === 'boss' ? 0.46 : 0.4,
     depthWrite: false,
   });
-  const blobRadius = type === 'boss' ? 2.2 : type === 'brute' ? 1.05 : type === 'stalker' ? 0.68 : 0.8;
-  const blob = new THREE.Mesh(new THREE.CircleGeometry(blobRadius, 24), blobMat);
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(style.blobRadius, 26), blobMat);
   blob.rotation.x = -Math.PI / 2;
   blob.position.y = 0.026;
   blob.renderOrder = 1;
+  blob.userData.noShadow = true;
   group.add(blob);
 
-  let aura = null;
+  let auraRing = null;
+  let auraRingMat = null;
   if (type === 'boss') {
-    const auraMat = new THREE.MeshBasicMaterial({
+    auraRingMat = new THREE.MeshBasicMaterial({
       color: style.accent,
       transparent: true,
       opacity: 0.34,
@@ -672,14 +783,29 @@ export function createEnemyModel(type) {
       side: THREE.DoubleSide,
       toneMapped: false,
     });
-    aura = new THREE.Mesh(new THREE.RingGeometry(0.94, 1.06, 64), auraMat);
-    aura.rotation.x = -Math.PI / 2;
-    aura.position.y = 0.055;
-    aura.scale.setScalar(2.15);
-    group.add(aura);
+    auraRing = new THREE.Mesh(new THREE.RingGeometry(1.18, 1.34, 64), auraRingMat);
+    auraRing.rotation.x = -Math.PI / 2;
+    auraRing.position.y = 0.055;
+    auraRing.renderOrder = 3;
+    auraRing.userData.noShadow = true;
+    group.add(auraRing);
   }
 
   setShadows(group, true, false);
+  // Energy effects never cast or receive shadows.
+  for (const o of [aura, auraInner, blob, auraRing]) {
+    if (!o) continue;
+    o.castShadow = false;
+    o.receiveShadow = false;
+  }
+  for (const s of hair.spikes) {
+    s.castShadow = false;
+    s.receiveShadow = false;
+  }
+  for (const s of shards) {
+    s.castShadow = false;
+    s.receiveShadow = false;
+  }
 
   /* ---------------- health bar ---------------- */
   let bar = null;
@@ -698,52 +824,97 @@ export function createEnemyModel(type) {
     style,
     mats,
     parts: {
-      cloak,
+      torso,
+      head,
+      hairGroup: hair.group,
+      hairSpikes: hair.spikes,
+      hairMat,
+      armL,
+      armR,
+      legL,
+      legR,
       core,
       coreGlow,
       faceGlow,
-      hood,
-      mask,
-      armL,
-      armR,
       scythe,
+      bladeMat,
+      bladeGlow,
       orbit,
       shards,
-      blob,
       aura,
-      eyes: eyeMat,
+      auraInner,
+      auraGroup,
+      auraMat,
+      auraInnerMat,
+      auraRing,
+      auraRingMat,
+      blob,
       accentMat,
+      eyeMat,
     },
     bar,
     baseScale,
+    scaleRing: 1,
     time: Math.random() * 10,
-    // animation memory
+    walkPhase: Math.random() * Math.PI * 2,
+    auraBase: style.auraOpacity,
+    auraBoost: 1,
+    auraColor: new THREE.Color(style.accent),
     anim: {
-      armLx: 0.12,
-      armRx: 0.12,
-      armLz: 0.22,
-      armRz: -0.22,
+      armLx: 0.14,
+      armRx: 0.14,
+      armLz: 0.26,
+      armRz: -0.26,
+      legL: 0,
+      legR: 0,
       lean: 0,
       twist: 0,
-      squash: 0,
     },
   };
 }
 
-function goldenHornMat(style, track) {
-  return track(
-    toon(0x9e7d68, {
-      rim: style.accent,
-      rimStrength: 0.5,
-      ramp: RAMPS.three,
-      flatShading: true,
-    }),
-  );
+/**
+ * Re-tint a boss (or add) aura when it enters a new phase.
+ * `strength` scales the additive shell opacity.
+ */
+export function setEnemyPhaseStyle(model, { color = null, strength = 1, hairColor = null, accentColor = null } = {}) {
+  if (!model) return;
+  const p = model.parts;
+  model.auraBoost = strength;
+  if (color !== null) {
+    model.auraColor.set(color);
+    p.auraMat.color.set(color);
+    p.auraInnerMat.color.set(color);
+    if (p.auraRingMat) p.auraRingMat.color.set(color);
+    if (p.core) p.core.material.color.set(color);
+    if (p.coreGlow) p.coreGlow.material.color.set(color);
+    if (p.faceGlow) p.faceGlow.material.color.set(color);
+  }
+  if (accentColor !== null) {
+    p.accentMat.color.set(accentColor);
+    p.accentMat.emissive.set(accentColor);
+    p.eyeMat.color.set(accentColor);
+    if (p.bladeMat) {
+      p.bladeMat.emissive.set(accentColor);
+      p.bladeMat.color.set(accentColor);
+    }
+    if (p.bladeGlow) p.bladeGlow.material.color.set(accentColor);
+    // Rims and wash follow the new phase hue
+    for (const m of model.mats) {
+      if (!m.userData.rim) continue;
+      m.userData.baseRimColor.set(accentColor);
+      m.userData.rim.uRimColor.value.set(accentColor);
+    }
+  }
+  if (hairColor !== null) {
+    p.hairMat.color.set(hairColor);
+    p.hairMat.emissive.set(hairColor);
+  }
 }
 
 /**
- * Per-enemy model animation.
- * state: { attack: -1..1 progress or -1, windup 0..1, hit: 0..1, dead: 0..1, spawn: 0..1 }
+ * Per-enemy humanoid animation.
+ * state: { attack: -1..1 progress or -1, hit: 0..1, dead: 0..1, spawn: 0..1, moving: 0..1, idle: 0..1 }
  */
 export function animateEnemyModel(model, dt, time, state) {
   const { attack = -1, hit = 0, dead = 0, spawn = 1, moving = 0, idle = 1 } = state || {};
@@ -751,75 +922,92 @@ export function animateEnemyModel(model, dt, time, state) {
   const anim = model.anim;
   const parts = model.parts;
   const boss = type === 'boss';
-  const floatAmp = boss ? 0.13 : type === 'stalker' ? 0.12 : 0.09;
-  const baseY = boss ? 0.26 : type === 'stalker' ? 0.22 : 0.13;
-  const bob = Math.sin(time * (boss ? 1.25 : 2.0) + model.time) * floatAmp;
 
-  let tArmLx = 0.12 + Math.sin(time * 1.6 + 1) * 0.08;
-  let tArmRx = 0.12 + Math.sin(time * 1.6 + 2) * 0.08;
-  let tArmLz = type === 'brute' ? 0.32 : 0.22;
-  let tArmRz = type === 'brute' ? -0.32 : -0.22;
+  let tArmLx = 0.14 + Math.sin(time * 1.6 + model.time) * 0.07;
+  let tArmRx = 0.14 + Math.sin(time * 1.6 + model.time + 0.8) * 0.07;
+  let tArmLz = type === 'brute' ? 0.34 : 0.26;
+  let tArmRz = type === 'brute' ? -0.34 : -0.26;
   let tLean = 0;
   let tTwist = 0;
   let lungeZ = 0;
+  let tLegL = 0;
+  let tLegR = 0;
+  let hop = 0;
 
-  if (moving > 0.1 && idle > 0.1) {
-    tLean = 0.16;
-    tArmLx += Math.sin(time * 5.2 + model.time) * 0.25;
-    tArmRx += -Math.sin(time * 5.2 + model.time) * 0.25;
+  // Walk / stalk cycle
+  if (moving > 0.1 && idle > 0.1 && attack < 0) {
+    model.walkPhase += dt * (boss ? 5.6 : type === 'stalker' ? 11 : 8.4);
+    const s = Math.sin(model.walkPhase);
+    const c = Math.cos(model.walkPhase);
+    const m = Math.min(1, moving);
+    tLegL = s * 0.7 * m;
+    tLegR = -s * 0.7 * m;
+    tArmLx = 0.1 - s * 0.5 * m;
+    tArmRx = 0.1 + s * 0.5 * m;
+    tLean = 0.14 * m;
+    hop = Math.abs(c) * 0.05 * m;
+  } else if (!boss) {
+    model.walkPhase += dt * 1.4;
   }
 
-  // Attack telegraph & swipe
+  // Attack telegraph & swing (0..0.35 windup, 0.35..0.62 strike, 0.62..1 recover)
   if (attack >= 0) {
     if (attack < 0.35) {
       const k = attack / 0.35;
-      tArmLx = THREE.MathUtils.lerp(0.12, 1.15, k);
-      tArmRx = THREE.MathUtils.lerp(0.12, 1.15, k);
-      tArmLz = THREE.MathUtils.lerp(0.22, 0.95, k);
-      tArmRz = THREE.MathUtils.lerp(-0.22, -0.95, k);
-      tLean = -0.26 * k;
-      tTwist = 0;
-      lungeZ = -0.16 * k;
+      tArmLx = THREE.MathUtils.lerp(0.14, 1.1, k);
+      tArmRx = THREE.MathUtils.lerp(0.14, 1.1, k);
+      tArmLz = THREE.MathUtils.lerp(0.26, 0.98, k);
+      tArmRz = THREE.MathUtils.lerp(-0.26, -0.98, k);
+      tLean = -0.24 * k;
+      tTwist = -0.12 * k;
+      lungeZ = -0.15 * k;
+      tLegL = 0.18 * k;
+      tLegR = -0.18 * k;
       if (boss) {
-        // scythe winds up high over the shoulder
-        tArmRx = THREE.MathUtils.lerp(0.12, 2.0, k);
-        tArmRz = THREE.MathUtils.lerp(-0.22, -0.55, k);
+        tArmRx = THREE.MathUtils.lerp(0.14, 2.05, k);
+        tArmRz = THREE.MathUtils.lerp(-0.26, -0.5, k);
       }
     } else if (attack < 0.62) {
       const k = (attack - 0.35) / 0.27;
       const e = 1 - Math.pow(1 - k, 2.4);
-      tArmLx = THREE.MathUtils.lerp(1.15, -1.35, e);
-      tArmRx = THREE.MathUtils.lerp(1.15, -1.35, e);
-      tArmLz = THREE.MathUtils.lerp(0.95, 0.25, e);
-      tArmRz = THREE.MathUtils.lerp(-0.95, -0.25, e);
-      tLean = THREE.MathUtils.lerp(-0.26, 0.38, e);
-      lungeZ = THREE.MathUtils.lerp(-0.16, 0.28, e);
+      tArmLx = THREE.MathUtils.lerp(1.1, -1.35, e);
+      tArmRx = THREE.MathUtils.lerp(1.1, -1.35, e);
+      tArmLz = THREE.MathUtils.lerp(0.98, 0.24, e);
+      tArmRz = THREE.MathUtils.lerp(-0.98, -0.24, e);
+      tLean = THREE.MathUtils.lerp(-0.24, 0.36, e);
+      lungeZ = THREE.MathUtils.lerp(-0.15, 0.24, e);
+      tTwist = 0.2 * e;
+      tLegL = -0.3 * e;
+      tLegR = 0.34 * e;
       if (boss) {
-        tArmRx = THREE.MathUtils.lerp(2.0, -1.15, e);
-        tArmRz = THREE.MathUtils.lerp(-0.55, 0.25, e);
-        tTwist = 0.45 * e;
+        tArmRx = THREE.MathUtils.lerp(2.05, -1.15, e);
+        tArmRz = THREE.MathUtils.lerp(-0.5, 0.22, e);
+        tTwist = 0.42 * e;
       }
     } else {
       const k = THREE.MathUtils.clamp((attack - 0.62) / 0.38, 0, 1);
       const e = 1 - Math.pow(1 - k, 2);
-      tArmLx = THREE.MathUtils.lerp(-1.35, 0.12, e);
-      tArmRx = THREE.MathUtils.lerp(-1.35, 0.12, e);
-      tArmLz = THREE.MathUtils.lerp(0.25, 0.22, e);
-      tArmRz = THREE.MathUtils.lerp(-0.25, -0.22, e);
-      tLean = THREE.MathUtils.lerp(0.38, 0, e);
-      lungeZ = THREE.MathUtils.lerp(0.28, 0, e);
+      tArmLx = THREE.MathUtils.lerp(-1.35, 0.14, e);
+      tArmRx = THREE.MathUtils.lerp(-1.35, 0.14, e);
+      tArmLz = THREE.MathUtils.lerp(0.24, 0.26, e);
+      tArmRz = THREE.MathUtils.lerp(-0.24, -0.26, e);
+      tLean = THREE.MathUtils.lerp(0.36, 0, e);
+      lungeZ = THREE.MathUtils.lerp(0.24, 0, e);
+      tTwist = 0.2 * (1 - e);
+      tLegL = -0.3 * (1 - e);
+      tLegR = 0.34 * (1 - e);
       if (boss) {
-        tArmRx = THREE.MathUtils.lerp(-1.15, 0.12, e);
-        tArmRz = THREE.MathUtils.lerp(0.25, -0.22, e);
-        tTwist = 0.45 * (1 - e);
+        tArmRx = THREE.MathUtils.lerp(-1.15, 0.14, e);
+        tArmRz = THREE.MathUtils.lerp(0.22, -0.26, e);
+        tTwist = 0.42 * (1 - e);
       }
     }
   }
 
   // Damage recoil
   if (hit > 0) {
-    tLean -= 0.32 * hit;
-    tTwist += 0.18 * hit * Math.sin(time * 40);
+    tLean -= 0.3 * hit;
+    tTwist += 0.16 * hit * Math.sin(time * 40);
   }
 
   const rate = hit > 0.05 ? 26 : attack >= 0 ? 20 : 10;
@@ -827,50 +1015,78 @@ export function animateEnemyModel(model, dt, time, state) {
   anim.armRx = damp(anim.armRx, tArmRx, rate, dt);
   anim.armLz = damp(anim.armLz, tArmLz, rate, dt);
   anim.armRz = damp(anim.armRz, tArmRz, rate, dt);
+  anim.legL = damp(anim.legL, tLegL, rate, dt);
+  anim.legR = damp(anim.legR, tLegR, rate, dt);
   anim.lean = damp(anim.lean, tLean, rate, dt);
   anim.twist = damp(anim.twist, tTwist, rate, dt);
 
   parts.armL.rotation.set(anim.armLx, 0, anim.armLz);
   parts.armR.rotation.set(anim.armRx, 0, anim.armRz);
+  parts.legL.rotation.x = anim.legL;
+  parts.legR.rotation.x = anim.legR;
+
+  const hover = boss ? 0.12 : 0;
+  const bob = Math.sin(time * (boss ? 1.6 : 2.0) + model.time) * (boss ? 0.06 : 0.018) * idle;
+  model.visual.position.set(0, hover + bob + hop + lungeZ * 0.3, lungeZ * 0.9);
   model.visual.rotation.x = anim.lean;
   model.visual.rotation.y = anim.twist;
-  model.visual.rotation.z = Math.sin(time * 1.3 + model.time) * 0.025;
+  model.visual.rotation.z = Math.sin(time * 1.3 + model.time) * 0.022 + Math.sin(model.walkPhase) * 0.018 * moving;
 
-  // Gentle bob plus hover lean
-  model.visual.position.y = baseY + bob + lungeZ * 0.35;
-  model.visual.position.z = lungeZ * 0.9;
+  // Torso counter-sway, head look
+  parts.torso.rotation.y = Math.sin(model.walkPhase) * 0.08 * moving - anim.twist * 0.15;
+  parts.torso.rotation.x = boss ? 0.02 + Math.sin(time * 1.4 + model.time) * 0.02 : 0;
+  parts.head.rotation.y = -anim.twist * 0.25 + Math.sin(time * 0.9 + model.time) * 0.06;
+  parts.head.rotation.x = -anim.lean * 0.25;
 
-  // Spawn rise: scale from 0.2 to 1 with overshoot handled by caller's spawn 0..1
+  // Spawn / death scale & fall
   let scaleMul = 1;
   if (spawn < 1) {
     const s = THREE.MathUtils.clamp(spawn, 0.001, 1);
-    scaleMul = 0.25 + 0.75 * (1 - Math.pow(1 - s, 3));
+    scaleMul = 0.2 + 0.8 * (1 - Math.pow(1 - s, 3));
   }
   if (dead > 0) {
     const d = THREE.MathUtils.clamp(dead, 0, 1);
     scaleMul *= Math.max(0.001, 1 - d * d);
-    model.visual.rotation.x += d * 0.9;
-    model.visual.position.y += d * 0.5;
+    model.visual.rotation.x += d * 1.05;
+    model.visual.position.y += d * 0.18;
   }
   model.visual.scale.copy(model.baseScale).multiplyScalar(scaleMul);
 
-  // Face and core pulse
+  // Glow cores
   const pulse = 0.72 + Math.sin(time * 4.0 + model.time) * 0.28;
-  parts.coreGlow.material.opacity = 0.42 + pulse * 0.28;
-  parts.faceGlow.material.opacity = 0.32 + pulse * 0.22;
-  parts.core.rotation.y = time * 1.4;
-  parts.core.scale.y = 1.3 + Math.sin(time * 3.1 + model.time) * 0.13;
+  parts.coreGlow.material.opacity = 0.38 + pulse * 0.28;
+  parts.faceGlow.material.opacity = 0.3 + pulse * 0.22;
+  parts.core.rotation.y = time * 1.6;
+  parts.core.scale.y = 1.3 + Math.sin(time * 3.1 + model.time) * 0.14;
+  if (parts.blob) parts.blob.scale.setScalar(Math.max(0.05, scaleMul));
+
+  // Energy hair flicker
+  parts.hairMat.emissiveIntensity = 1.05 + Math.sin(time * 5.6 + model.time) * 0.22 + (attack >= 0 ? 0.35 : 0);
+  for (let i = 0; i < parts.hairSpikes.length; i++) {
+    const s = parts.hairSpikes[i];
+    s.scale.y = 1 + Math.sin(time * (5.2 + i * 0.37) + model.time + i * 1.4) * 0.09 + (attack >= 0 ? 0.08 : 0);
+  }
+  parts.hairGroup.rotation.x = Math.sin(time * 2.2 + model.time) * 0.03 - anim.lean * 0.12;
+
+  // Aura shell pulse
+  const atkBoost = attack >= 0 ? 0.08 : 0;
+  const auraBase = model.auraBase * model.auraBoost;
+  parts.auraMat.opacity = Math.min(0.6, auraBase * (0.82 + Math.sin(time * 4.4 + model.time) * 0.22) + atkBoost);
+  parts.auraInnerMat.opacity = Math.min(0.72, auraBase * 1.55 * (0.82 + Math.sin(time * 5.1 + model.time + 1) * 0.22) + atkBoost);
+  const as = 1 + Math.sin(time * 3.8 + model.time) * 0.045 + (attack >= 0.35 && attack < 0.62 ? 0.12 : 0);
+  parts.auraGroup.scale.set(as, 1 + Math.sin(time * 3.2 + model.time) * 0.03, as);
+  parts.auraGroup.rotation.y = time * 0.45 + model.time;
 
   if (parts.orbit) {
     parts.orbit.rotation.y = time * 1.15 + model.time;
-    parts.orbit.rotation.x = Math.sin(time * 0.7) * 0.25;
-    parts.orbit.position.y = 0.95 + Math.sin(time * 1.7) * 0.12;
+    parts.orbit.rotation.x = Math.sin(time * 0.7) * 0.22;
+    parts.orbit.position.y = 1.32 + Math.sin(time * 1.7) * 0.1;
   }
-  if (parts.aura) {
-    parts.aura.rotation.z = time * 0.25;
-    parts.aura.material.opacity = 0.24 + Math.sin(time * 2.2) * 0.09 + (attack >= 0 ? 0.14 : 0);
-    const as = 2.15 + Math.sin(time * 2.2) * 0.07 + (attack >= 0.35 && attack < 0.62 ? 0.18 : 0);
-    parts.aura.scale.setScalar(as);
+  if (parts.auraRing) {
+    parts.auraRing.rotation.z = time * 0.3;
+    parts.auraRingMat.opacity = 0.24 + Math.sin(time * 2.2) * 0.08 + (attack >= 0 ? 0.12 : 0);
+    const rs = (1 + Math.sin(time * 2.2) * 0.05 + (attack >= 0.35 && attack < 0.62 ? 0.1 : 0)) * model.scaleRing;
+    parts.auraRing.scale.set(rs, rs, 1);
   }
 
   // Hit rim flash
@@ -879,12 +1095,12 @@ export function animateEnemyModel(model, dt, time, state) {
       const rim = m.userData.rim;
       if (!rim) continue;
       if (!m.userData._origRim) m.userData._origRim = m.userData.baseRimColor.clone();
-      rim.uRimColor.value.copy(m.userData._origRim).lerp(HIT_COLOR, Math.min(1, hit * 1.4));
+      rim.uRimColor.value.copy(m.userData.baseRimColor).lerp(HIT_COLOR, Math.min(1, hit * 1.4));
     }
   } else if (model._flashing) {
     for (const m of model.mats) {
       const rim = m.userData.rim;
-      if (rim && m.userData._origRim) rim.uRimColor.value.copy(m.userData._origRim);
+      if (rim) rim.uRimColor.value.copy(m.userData.baseRimColor);
     }
   }
   model._flashing = hit > 0.01;
@@ -892,20 +1108,24 @@ export function animateEnemyModel(model, dt, time, state) {
 
 const HIT_COLOR = new THREE.Color(0xffffff);
 
-/** Dispose per-instance materials/textures. Geometries are small and left to GC. */
+/** Dispose per-instance materials/textures. */
 export function disposeEnemyModel(model) {
   for (const m of model.mats) {
     m.dispose?.();
   }
+  model.parts.auraMat.dispose?.();
+  model.parts.auraInnerMat.dispose?.();
+  model.parts.auraRingMat?.dispose?.();
+  model.parts.blob.material.dispose?.();
   if (model.bar) {
     model.bar.tex.dispose();
     model.bar.sprite.material.dispose();
   }
   model.group.traverse((o) => {
     if (o.isMesh && o.material && !model.mats.includes(o.material) && o.material.dispose) {
-      // outline material is shared and intentionally not disposed
       if (o.material.isMeshBasicMaterial && o.material.color && o.material.color.getHex() === 0x140c25) return;
-      if (o !== model.bar?.sprite) o.material.dispose?.();
+      if (o.isSprite) return;
+      o.material.dispose?.();
     }
   });
 }

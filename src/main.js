@@ -10,17 +10,29 @@ import '@fontsource/outfit/700.css';
 import './styles.css';
 import * as THREE from 'three';
 import { createWorld, PLAY_RADIUS } from './world.js';
-import { createHero, animateHero } from './hero.js';
+import { createHero, animateHero, applyHeroForm } from './hero.js';
 import {
   createEnemyModel,
   animateEnemyModel,
   setEnemyHealthBar,
+  setEnemyPhaseStyle,
   disposeEnemyModel,
   ENEMY_TYPES,
 } from './enemies.js';
 import { FxSystem } from './fx.js';
 import { SoundEngine } from './audio.js';
 import { damp, lerpAngle, makeGlowSprite } from './materials.js';
+import { KI_MAX, KI_STAGES, canAscend, nextStage } from './ki.js';
+import {
+  ENCOUNTERS,
+  RANK_ORDER,
+  getEncounter,
+  nextEncounter,
+  rankForScore,
+  loadProgress,
+  saveProgress,
+  defaultProgress,
+} from './encounters.js';
 
 /* ═══════════════════════════════════════════════════════════════
    Constants & content
@@ -33,34 +45,6 @@ const DASH_CD = 1.3;
 const MAX_HP = 100;
 const AUDIO_KEY = 'aetherfall-audio-v1';
 
-const WAVES = [
-  {
-    name: 'FIRST LIGHT',
-    sub: 'Gloomlings slip through the veil',
-    queue: ['grunt', 'grunt', 'grunt', 'grunt'],
-  },
-  {
-    name: 'RIFT HOUNDS',
-    sub: 'Stalkers circle for the kill',
-    queue: ['grunt', 'grunt', 'stalker', 'grunt', 'stalker', 'grunt', 'stalker'],
-  },
-  {
-    name: 'THE BULWARK',
-    sub: 'Bulwarks anchor the storm',
-    queue: ['grunt', 'brute', 'grunt', 'stalker', 'stalker', 'grunt', 'brute', 'grunt', 'stalker'],
-  },
-  {
-    name: 'STORMLINE',
-    sub: 'Hold the ring against the tide',
-    queue: ['stalker', 'grunt', 'stalker', 'grunt', 'brute', 'grunt', 'stalker', 'grunt', 'brute', 'stalker', 'grunt', 'stalker'],
-  },
-  {
-    name: 'THE HOLLOW REGENT',
-    sub: 'Warden of the Rift awakens',
-    queue: ['boss'],
-  },
-];
-
 const $ = (id) => document.getElementById(id);
 
 /* ═══════════════════════════════════════════════════════════════
@@ -72,6 +56,7 @@ const els = {
   hud: $('hud'),
   title: $('modal-title'),
   hurt: $('hurt-vignette'),
+  kiFlash: $('ki-flash'),
   damage: $('damage-layer'),
   hpFill: $('hp-fill'),
   hpLag: $('hp-lag'),
@@ -79,6 +64,16 @@ const els = {
   dashFill: $('dash-fill'),
   dashMini: document.querySelector('.dash-mini'),
   statusPanel: document.querySelector('.status-panel'),
+  kiRow: $('ki-row'),
+  kiFill: $('ki-fill'),
+  kiStage: $('ki-stage'),
+  kiValue: $('ki-value'),
+  btnAscend: $('btn-ascend'),
+  ascendLabel: $('ascend-label'),
+  btnKi: $('btn-ki'),
+  touchKiLabel: $('touch-ki-label'),
+  bossName: $('boss-name'),
+  bossPhase: $('boss-phase'),
   waveLabel: $('wave-label'),
   waveName: $('wave-name'),
   wavePips: $('wave-pips'),
@@ -107,10 +102,25 @@ const els = {
   retryKills: $('retry-kills'),
   retryScore: $('retry-score'),
   victoryRank: $('victory-rank'),
+  victoryTrial: $('victory-trial'),
+  victoryCopy: $('victory-copy'),
   victoryTime: $('victory-time'),
   victoryKills: $('victory-kills'),
   victoryChain: $('victory-chain'),
   victoryScore: $('victory-score'),
+  victoryForm: $('victory-form'),
+  victoryRecord: $('victory-record'),
+  victoryUnlock: $('victory-unlock'),
+  victoryNext: $('btn-victory-next'),
+  victoryNextName: $('victory-next-name'),
+  retryTrial: $('retry-trial'),
+  retryCopy: $('retry-copy'),
+  retryForm: $('retry-form'),
+  retryPhase: $('retry-phase'),
+  retryPhaseWrap: $('retry-phase-wrap'),
+  encounterList: $('encounter-list'),
+  encounterProgress: $('encounter-progress'),
+  playEncounter: $('play-encounter'),
   joystick: $('joystick'),
   joystickKnob: $('joystick-knob'),
   btnAttack: $('btn-attack'),
@@ -199,7 +209,26 @@ const pickups = [];
 const keys = new Set();
 const input = { joyX: 0, joyY: 0, attackKey: false, attackPointer: false, attackTouch: false };
 const run = { waveIndex: -1, queue: [], spawnTimer: 0, wavePhase: 'idle', waveDelay: 0.9, bossDefeated: false, victoryTimer: 0 };
-const game = { chain: 0, comboTimer: 0, bestChain: 0, score: 0, aether: 0, kills: 0, boss: null };
+const game = { chain: 0, comboTimer: 0, bestChain: 0, score: 0, aether: 0, kills: 0, boss: null, bossPhase: 0 };
+
+// Saved progression + active encounter
+const progress = loadProgress();
+let currentEncounter = getEncounter(progress.selected);
+
+const waves = () => currentEncounter.waves;
+const waveRoman = (i) => ROMAN[THREE.MathUtils.clamp(i, 0, waves().length - 1)] || 'I';
+const waveTotal = () => ROMAN[Math.max(0, waves().length - 1)] || 'V';
+const gainScore = (raw) => Math.round(raw * currentEncounter.scoreMul);
+
+// Ki transformation meter
+const ki = {
+  value: 0,
+  stage: 0,
+  peakStage: 0,
+  ready: false,
+  charge: 0,
+};
+const _kiColor = new THREE.Color();
 
 const hero = {
   pos: heroRig.root.position,
@@ -241,6 +270,9 @@ const ui = {
   announceTimer: 0,
   lastLow: false,
   victoryShown: false,
+  kiShown: -1,
+  kiStageShown: -1,
+  kiReadyShown: null,
 };
 
 const audioSettings = loadAudioSettings();
@@ -297,6 +329,191 @@ function ensureAudio() {
 function playUi(name = 'uiClick') {
   ensureAudio();
   audio.play(name);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   Ki transformations — Base → Gold → God → Blue → Ultra Ego
+   ═══════════════════════════════════════════════════════════════ */
+const currentStage = () => KI_STAGES[ki.stage];
+
+function kiGain(amount) {
+  if (state !== 'playing' || !hero.alive || run.bossDefeated) return;
+  ki.value = THREE.MathUtils.clamp(ki.value + amount, 0, KI_MAX);
+  updateKiUI();
+}
+
+function kiOnHurt(amount = 8) {
+  if (ki.stage === 0 && ki.value <= 0) return;
+  ki.value = Math.max(0, ki.value - amount);
+  if (ki.stage > 0 && ki.value <= 0) revertKi(true);
+  updateKiUI();
+}
+
+function revertKi(spent = false) {
+  if (ki.stage === 0) return;
+  const prev = currentStage();
+  ki.stage = 0;
+  ki.value = 0;
+  ki.ready = false;
+  ki.charge = 0;
+  applyHeroForm(heroRig, KI_STAGES[0], 0);
+  heroLight.color.setHex(KI_STAGES[0].color);
+  if (fx) {
+    fx.ring(hero.pos, { color: prev.color, from: 0.5, to: 2.4, duration: 0.34, thickness: 0.14, opacity: 0.7, ease: 'out', height: 0.06 });
+    fx.puff(hero.pos, { count: 10, color: prev.color, color2: 0xffffff, size: 1.0, life: 0.5, up: 0.4, radius: 0.5, alpha: 0.26, speed: 2.4 });
+  }
+  audio.play('revert');
+  if (spent) showToast('KI SPENT — BASE FORM', 1500);
+  updateKiUI(true);
+}
+
+function triggerKiFlash(stageDef) {
+  if (!els.kiFlash) return;
+  _kiColor.setHex(stageDef.color);
+  els.kiFlash.style.setProperty('--ki-flash', `#${_kiColor.getHexString()}`);
+  els.kiFlash.classList.remove('is-on');
+  void els.kiFlash.offsetWidth;
+  els.kiFlash.classList.add('is-on');
+}
+
+function kiAscend(manual = true) {
+  if (state !== 'playing' || !hero.alive || run.bossDefeated) return false;
+  if (!canAscend(ki.stage)) return false;
+  const next = nextStage(ki.stage);
+  if (ki.value < next.threshold) {
+    if (manual) {
+      els.kiRow.classList.remove('is-denied');
+      void els.kiRow.offsetWidth;
+      els.kiRow.classList.add('is-denied');
+      playSfx('uiBack', 0.08);
+    }
+    return false;
+  }
+  const prev = currentStage();
+  ki.stage = next.index;
+  ki.peakStage = Math.max(ki.peakStage, ki.stage);
+  ki.ready = false;
+  const color = next.color;
+  applyHeroForm(heroRig, next, 0.7);
+  hero.iframes = Math.max(hero.iframes, 0.55);
+  hitstop = Math.max(hitstop, 0.065);
+  addShake(0.55 + ki.stage * 0.14);
+  fx.shockwave(hero.pos, { color, color2: next.hair, power: 0.9 + ki.stage * 0.16 });
+  fx.sparkBurst({ x: hero.pos.x, y: 1.5, z: hero.pos.z }, { count: 26 + ki.stage * 8, color, color2: next.hair, speed: 8 + ki.stage * 2.2, size: 0.42, life: 0.85, gravity: -3.5, up: 1.1, radius: 0.7 });
+  fx.ring(hero.pos, { color: next.hair, from: 0.2, to: 3.4 + ki.stage * 0.5, duration: 0.55, thickness: 0.16, opacity: 0.9, ease: 'out', height: 0.07 });
+  fx.ring(hero.pos, { color: prev.color, from: 3.0 + ki.stage * 0.4, to: 0.5, duration: 0.46, thickness: 0.07, opacity: 0.65, ease: 'in', height: 0.066 });
+  audio.play('transform');
+  playSfx('shockwave', 0.12);
+  triggerKiFlash(next);
+  announce('KI AWAKENING', next.name, next.label);
+  showToast(`${next.label.toUpperCase()} — STRIKE ×${next.damage.toFixed(2)} · SPEED ×${next.speed.toFixed(2)}`, 1900);
+  updateKiUI(true);
+  return true;
+}
+
+function updateKi(dt) {
+  const playing = state === 'playing' && hero.alive && !run.bossDefeated;
+  const st = currentStage();
+  if (playing && st.drain > 0) {
+    ki.value = Math.max(0, ki.value - st.drain * dt);
+    if (ki.value <= 0) revertKi(true);
+  }
+  const next = canAscend(ki.stage) ? nextStage(ki.stage) : null;
+  const ready = playing && !!next && ki.value >= next.threshold;
+  ki.ready = ready;
+  if (playing && ready) {
+    const overflow = THREE.MathUtils.clamp((ki.value - next.threshold) / Math.max(1, KI_MAX - next.threshold), 0, 1);
+    ki.charge = 0.55 + overflow * 0.42 + Math.sin(worldTime * 9) * 0.08;
+  } else {
+    ki.charge = 0;
+  }
+  const cur = currentStage();
+  applyHeroForm(heroRig, cur, THREE.MathUtils.clamp(ki.charge, 0, 1));
+  _kiColor.setHex(cur.color);
+  heroLight.color.lerp(_kiColor, 1 - Math.exp(-6 * dt));
+  heroLight.intensity = HERO_LIGHT_BASE * (1 + cur.index * 0.32) + (ready ? 0.35 + Math.sin(worldTime * 8) * 0.3 : 0);
+  updateKiUI();
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   Encounters — selection, themes & saved records
+   ═══════════════════════════════════════════════════════════════ */
+const LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+
+function renderEncounterSelect() {
+  if (!els.encounterList) return;
+  const html = ENCOUNTERS.map((enc) => {
+    const unlocked = progress.unlocked.includes(enc.id);
+    const rec = progress.records[enc.id];
+    const selected = enc.id === currentEncounter.id;
+    const prev = enc.order > 0 ? ENCOUNTERS[enc.order - 1] : null;
+    const pips = [0, 1, 2].map((i) => `<i class="${i < enc.threat ? 'is-on' : ''}"></i>`).join('');
+    let recordHtml;
+    if (!unlocked) {
+      recordHtml = `<span class="enc-lock">${LOCK_SVG} LOCKED</span>`;
+    } else if (rec && rec.cleared) {
+      recordHtml = `<span class="enc-rank" data-rank="${rec.bestRank}">${rec.bestRank}</span><span class="enc-best">BEST ${String(rec.bestScore).padStart(5, '0')}</span>`;
+    } else {
+      recordHtml = `<span class="enc-rank enc-rank-empty">—</span><span class="enc-best">UNCONQUERED</span>`;
+    }
+    const cls = [
+      'encounter-card',
+      selected ? 'is-selected' : '',
+      unlocked ? '' : 'is-locked',
+      rec?.cleared ? 'is-cleared' : '',
+    ].filter(Boolean).join(' ');
+    return `<button type="button" class="${cls}" data-encounter="${enc.id}" aria-pressed="${selected}" ${unlocked ? '' : 'disabled'}>
+      <span class="enc-top">
+        <span class="enc-roman">${enc.roman}</span>
+        <span class="enc-name">${enc.name}</span>
+        <span class="enc-mark" aria-hidden="true">${selected ? '✦' : ''}</span>
+      </span>
+      <span class="enc-tagline">${unlocked ? enc.tagline : `Clear ${prev ? prev.name : 'the prior trial'} to unlock`}</span>
+      <span class="enc-meta">
+        <span class="enc-diff">${enc.difficulty} <span class="enc-pips">${pips}</span></span>
+        <span class="enc-boss">${unlocked ? `Boss · ${enc.boss.name}` : 'Boss · ???'}</span>
+      </span>
+      <span class="enc-record">${recordHtml}</span>
+    </button>`;
+  }).join('');
+  els.encounterList.innerHTML = html;
+  const cleared = ENCOUNTERS.filter((e) => progress.records[e.id]?.cleared).length;
+  if (els.encounterProgress) els.encounterProgress.textContent = `${cleared} / ${ENCOUNTERS.length} CLEARED`;
+  if (els.playEncounter) els.playEncounter.textContent = `${currentEncounter.name.toUpperCase()} · ${currentEncounter.difficulty.toUpperCase()}`;
+  els.encounterList.querySelectorAll('.encounter-card').forEach((card) => {
+    card.addEventListener('click', () => {
+      ensureAudio();
+      audio.play('uiClick');
+      selectEncounter(card.dataset.encounter);
+    });
+  });
+}
+
+function selectEncounter(id) {
+  const enc = getEncounter(id);
+  if (!progress.unlocked.includes(enc.id)) return false;
+  const changed = enc.id !== currentEncounter.id;
+  currentEncounter = enc;
+  progress.selected = enc.id;
+  saveProgress(progress);
+  if (world) world.applyTheme(enc.theme);
+  renderEncounterSelect();
+  if (changed) {
+    els.bossName.textContent = enc.boss.name.toUpperCase();
+    els.bossPhase.textContent = enc.boss.title;
+  }
+  return true;
+}
+
+function cycleEncounter(dir) {
+  const unlocked = ENCOUNTERS.filter((e) => progress.unlocked.includes(e.id));
+  if (unlocked.length < 2) return;
+  const idx = unlocked.findIndex((e) => e.id === currentEncounter.id);
+  const next = unlocked[(idx + dir + unlocked.length) % unlocked.length];
+  if (next.id !== currentEncounter.id) {
+    selectEncounter(next.id);
+    playUi('uiClick');
+  }
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -493,6 +710,47 @@ function updateScoreUI() {
   }
 }
 
+function updateKiUI(force = false) {
+  if (!els.kiFill) return;
+  const st = currentStage();
+  const val = Math.floor(ki.value);
+  const next = canAscend(ki.stage) ? nextStage(ki.stage) : null;
+  const ready =
+    !!next &&
+    ki.value >= next.threshold &&
+    hero.alive &&
+    state === 'playing' &&
+    !run.bossDefeated;
+  const pct = THREE.MathUtils.clamp((ki.value / KI_MAX) * 100, 0, 100);
+
+  if (force || ki.stage !== ui.kiStageShown) {
+    ui.kiStageShown = ki.stage;
+    els.kiStage.textContent = st.name;
+    els.kiRow.style.setProperty('--ki-color', `#${st.color.toString(16).padStart(6, '0')}`);
+    els.kiRow.style.setProperty('--ki-hair', `#${st.hair.toString(16).padStart(6, '0')}`);
+    els.kiRow.dataset.stage = st.id;
+    els.ascendLabel.textContent = next ? next.name : 'MAX';
+    if (els.touchKiLabel) els.touchKiLabel.textContent = next ? next.name : 'ULTRA';
+    ui.kiReadyShown = null;
+  }
+  if (force || val !== ui.kiShown || Math.abs(pct - (ui.kiPctShown ?? -1)) > 0.35) {
+    ui.kiShown = val;
+    ui.kiPctShown = pct;
+    els.kiValue.textContent = String(val).padStart(2, '0');
+    els.kiFill.style.width = `${pct.toFixed(1)}%`;
+  }
+  if (force || ready !== ui.kiReadyShown) {
+    ui.kiReadyShown = ready;
+    els.kiRow.classList.toggle('is-ready', ready);
+    els.btnAscend.classList.toggle('is-ready', ready);
+    els.btnAscend.disabled = !ready;
+    if (els.btnKi) {
+      els.btnKi.classList.toggle('is-ready', ready);
+      els.btnKi.disabled = !ready;
+    }
+  }
+}
+
 function updateComboChip(resetOnly = false) {
   const show = game.chain >= 2;
   els.combo.classList.toggle('is-active', show);
@@ -521,14 +779,15 @@ function updateWavePips() {
 }
 
 function updateWaveMeta() {
-  const wave = WAVES[Math.max(0, run.waveIndex)];
-  setText(els.waveLabel, `WAVE ${ROMAN[Math.max(0, run.waveIndex)]} / V`);
-  setText(els.waveName, wave ? wave.name : 'FIRST LIGHT');
+  const list = waves();
+  const wave = list[Math.max(0, run.waveIndex)] || list[0];
+  setText(els.waveLabel, `WAVE ${waveRoman(run.waveIndex)} / ${waveTotal()}`);
+  setText(els.waveName, wave.name);
   let alive = 0;
   for (const e of enemies) if (e.state !== 'dead') alive++;
   let foes = alive + (run.wavePhase === 'fight' ? run.queue.length : 0);
-  if (run.wavePhase === 'idle') foes = WAVES[0].queue.length;
-  if (run.wavePhase === 'clear') foes = 0;
+  if (run.wavePhase === 'idle') foes = list[0].queue.length;
+  if (run.wavePhase === 'clear' || run.bossDefeated) foes = 0;
   const label = `${foes} FOE${foes === 1 ? '' : 'S'} REMAIN`;
   if (foes !== ui.foesShown) {
     ui.foesShown = foes;
@@ -639,7 +898,7 @@ function hideModals() {
 }
 
 function buildWavePips() {
-  els.wavePips.innerHTML = WAVES.map(() => '<span></span>').join('');
+  els.wavePips.innerHTML = waves().map(() => '<span></span>').join('');
 }
 
 function clearRunActors() {
@@ -663,7 +922,7 @@ function clearRunActors() {
 function resetRunState() {
   clearRunActors();
   clearInput();
-  Object.assign(game, { chain: 0, comboTimer: 0, bestChain: 0, score: 0, aether: 0, kills: 0, boss: null });
+  Object.assign(game, { chain: 0, comboTimer: 0, bestChain: 0, score: 0, aether: 0, kills: 0, boss: null, bossPhase: 0 });
   Object.assign(run, { waveIndex: -1, queue: [], spawnTimer: 0, wavePhase: 'idle', waveDelay: 0.9, bossDefeated: false, victoryTimer: 0 });
   Object.assign(hero, {
     hp: MAX_HP, alive: true, facing: 0, moveX: 0, moveZ: 0, moveBlend: 0,
@@ -678,6 +937,13 @@ function resetRunState() {
   heroRig.visual.visible = true;
   heroRig.visual.scale.setScalar(0.93);
   heroLight.intensity = HERO_LIGHT_BASE;
+  heroLight.color.setHex(KI_STAGES[0].color);
+  ki.value = 0;
+  ki.stage = 0;
+  ki.peakStage = 0;
+  ki.ready = false;
+  ki.charge = 0;
+  applyHeroForm(heroRig, KI_STAGES[0], 0, true);
   runTime = 0;
   worldBossMode = 0;
   hitstop = 0;
@@ -694,15 +960,24 @@ function resetRunState() {
   ui.hpShown = -1;
   ui.lastLow = false;
   ui.vignetteShown = -1;
+  ui.kiShown = -1;
+  ui.kiStageShown = -1;
+  ui.kiReadyShown = null;
   els.hurt.style.opacity = '0';
+  els.kiFlash.classList.remove('is-on');
   els.damage.innerHTML = '';
   els.combo.classList.remove('is-active', 'pop');
   els.comboNum.textContent = '0';
+  els.kiRow.classList.remove('is-ready', 'is-denied');
+  els.bossName.textContent = currentEncounter.boss.name.toUpperCase();
+  els.bossPhase.textContent = currentEncounter.boss.title;
   clearAnnounce();
+  buildWavePips();
   updateHpUI();
   updateScoreUI();
   updateComboChip(true);
   updateDashUI();
+  updateKiUI(true);
   updateWaveMeta();
   updateBossHud(0.016);
 }
@@ -711,6 +986,8 @@ function finishBoot() {
   if (state !== 'loading') return;
   if (!heroRig || !world) return;
   resetRunState();
+  renderEncounterSelect();
+  world.applyTheme(currentEncounter.theme);
   setState('title');
   audio.setMode('title');
   camSnap = true;
@@ -723,6 +1000,7 @@ function startRun() {
   ensureAudio();
   hideModals();
   resetRunState();
+  world.applyTheme(currentEncounter.theme);
   camSnap = false;
   setState('playing');
   audio.setPaused(false);
@@ -734,7 +1012,7 @@ function startRun() {
 function pauseGame() {
   if (state !== 'playing' || run.bossDefeated) return;
   clearInput();
-  els.pauseWave.textContent = `${ROMAN[Math.max(0, run.waveIndex)]} / V`;
+  els.pauseWave.textContent = `${waveRoman(run.waveIndex)} / ${waveTotal()}`;
   els.pauseScore.textContent = String(game.score);
   els.pause.hidden = false;
   setState('paused');
@@ -757,6 +1035,8 @@ function quitToTitle() {
   audio.setPaused(false);
   audio.setMode('title');
   resetRunState();
+  renderEncounterSelect();
+  if (world) world.applyTheme(currentEncounter.theme);
   camSnap = false;
   setState('title');
   audio.play('uiBack');

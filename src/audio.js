@@ -464,6 +464,20 @@ export class SoundEngine {
         this.noise({ t, dur: 0.4, gain: 0.22, type: 'lowpass', freq: 900, freqEnd: 180, q: 0.8 });
         this.tone({ t, type: 'sine', freq: 90, freqEnd: 38, dur: 0.4, gain: 0.26, attack: 0.01, release: 0.12, dest: this.sfxBus });
         break;
+      case 'transform': {
+        // Rising energy charge + bright chord burst
+        this.tone({ t, type: 'sawtooth', freq: 140, freqEnd: 920, dur: 0.55, gain: 0.14, attack: 0.06, release: 0.12, dest: this.sfxBus, filterType: 'lowpass', filterFreq: 700, filterEnd: 5200, q: 1.8 });
+        this.tone({ t, type: 'sine', freq: 220, freqEnd: 1320, dur: 0.5, gain: 0.12, attack: 0.05, release: 0.14, dest: this.sfxBus });
+        this.noise({ t, dur: 0.6, gain: 0.2, type: 'bandpass', freq: 420, freqEnd: 4200, q: 1.1, attack: 0.16 });
+        this.tone({ t: t + 0.34, type: 'sine', freq: 74, freqEnd: 34, dur: 0.55, gain: 0.42, attack: 0.006, release: 0.2, dest: this.sfxBus });
+        this.noise({ t: t + 0.34, dur: 0.42, gain: 0.24, type: 'lowpass', freq: 1400, freqEnd: 180, q: 0.9 });
+        [440, 587.33, 880, 1174.66].forEach((f, i) => this.bell(f * 1.5, t + 0.34 + i * 0.03, 0.045, 0.9));
+        break;
+      }
+      case 'revert':
+        this.tone({ t, type: 'sine', freq: 620, freqEnd: 150, dur: 0.4, gain: 0.12, attack: 0.01, release: 0.16, dest: this.sfxBus });
+        this.noise({ t, dur: 0.35, gain: 0.14, type: 'bandpass', freq: 1800, freqEnd: 260, q: 1.1 });
+        break;
       case 'uiClick':
         this.tone({ t, type: 'sine', freq: 620, freqEnd: 880, dur: 0.07, gain: 0.08, attack: 0.003, release: 0.06, dest: this.sfxBus });
         this.tone({ t, type: 'triangle', freq: 310, dur: 0.06, gain: 0.04, attack: 0.003, release: 0.05, dest: this.sfxBus });

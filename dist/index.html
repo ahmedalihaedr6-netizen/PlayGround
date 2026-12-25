@@ -7,7 +7,7 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307122f'/%3E%3Cpath d='M32 6 40 24 58 32 40 40 32 58 24 40 6 32 24 24Z' fill='%23ffc04a'/%3E%3Cpath d='M32 19 37 27 45 32 37 37 32 45 27 37 19 32 27 27Z' fill='%237df9ff'/%3E%3C/svg%3E" />
     <meta name="description" content="Aetherfall — a cel-shaded 3D arena trial. Hold the sky, break the Hollow Regent." />
     <title>Aetherfall — Trials of the Shattered Sky</title>
-    <script type="module" crossorigin src="./assets/index-CGdoNt_u.js"></script>
+    <script type="module" crossorigin src="./assets/index-70SAhduw.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-BxXDP-va.css">
   </head>
   <body data-state="loading">
@@ -24,6 +24,7 @@
       <canvas id="scene" aria-label="Aetherfall 3D arena"></canvas>
       <div class="sky-vignette" aria-hidden="true"></div>
       <div id="hurt-vignette" aria-hidden="true"></div>
+      <div id="ki-flash" aria-hidden="true"></div>
       <div id="damage-layer" aria-hidden="true"></div>
 
       <!-- ══════════════ HUD ══════════════ -->
@@ -52,6 +53,27 @@
               <div class="status-sub">
                 <span id="hp-text">100</span><span class="slash">/</span><span>100</span>
                 <span class="dash-mini"><i>DASH</i><b><em id="dash-fill"></em></b></span>
+              </div>
+              <div class="ki-row" id="ki-row">
+                <div class="ki-meter">
+                  <div class="ki-head">
+                    <span class="ki-kicker">KI</span>
+                    <strong id="ki-stage">BASE</strong>
+                    <span id="ki-value">0</span>
+                  </div>
+                  <div class="ki-track" aria-label="Ki meter">
+                    <div id="ki-fill" class="ki-fill"></div>
+                    <i class="ki-mark" style="left: 25%"></i>
+                    <i class="ki-mark" style="left: 45%"></i>
+                    <i class="ki-mark" style="left: 66%"></i>
+                    <i class="ki-mark" style="left: 86%"></i>
+                  </div>
+                </div>
+                <button id="btn-ascend" class="ki-ascend" type="button" aria-label="Ascend Ki form" title="Ascend (F)">
+                  <span class="ki-ascend-tag">ASCEND</span>
+                  <span id="ascend-label" class="ki-ascend-name">GOLD</span>
+                  <kbd>F</kbd>
+                </button>
               </div>
             </div>
           </div>
@@ -83,14 +105,14 @@
         </div>
 
         <div id="boss-wrap" class="boss-wrap" aria-hidden="true">
-          <div class="boss-heading"><span class="boss-orn">✦</span><strong>THE HOLLOW REGENT</strong><span class="boss-orn">✦</span></div>
+          <div class="boss-heading"><span class="boss-orn">✦</span><strong id="boss-name">THE HOLLOW REGENT</strong><span class="boss-orn">✦</span></div>
           <div class="boss-track">
             <div id="boss-lag" class="boss-lag"></div>
             <div id="boss-fill" class="boss-fill"></div>
-            <div class="boss-notch" style="left: 30%"></div>
-            <div class="boss-notch" style="left: 64%"></div>
+            <div class="boss-notch" style="left: 66%"></div>
+            <div class="boss-notch" style="left: 33%"></div>
           </div>
-          <div class="boss-caption"><span>WARDEN OF THE RIFT</span><span id="boss-pct">100%</span></div>
+          <div class="boss-caption"><span id="boss-phase">WARDEN OF THE RIFT</span><span id="boss-pct">100%</span></div>
         </div>
 
         <div id="combo-chip" class="combo-chip" aria-hidden="true">
@@ -107,6 +129,7 @@
           <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
           <span><kbd>Space</kbd> / <kbd>Click</kbd> Strike</span>
           <span><kbd>Shift</kbd> Dash</span>
+          <span><kbd>F</kbd> Ascend Ki</span>
           <span><kbd>Esc</kbd> Pause</span>
         </div>
 
@@ -132,6 +155,13 @@
               <span class="touch-btn-label">STRIKE</span>
             </button>
           </div>
+          <button id="btn-ki" class="touch-ki" type="button" aria-label="Ascend Ki form">
+            <span class="touch-ki-art">
+              <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3.5 19 12l8.5 4L19 20l-3 8.5L13 20 4.5 16 13 12 16 3.5Z" fill="currentColor"/></svg>
+              <small>KI</small>
+            </span>
+            <span class="touch-ki-label" id="touch-ki-label">ASCEND</span>
+          </button>
         </div>
       </div>
 
@@ -163,7 +193,7 @@
           <div class="title-actions">
             <button id="btn-play" class="btn btn-primary btn-play" type="button" data-sfx>
               <span class="btn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.3v13.4L19 12 8 5.3Z" fill="currentColor"/></svg></span>
-              <span class="btn-copy"><small>ENTER THE</small><strong>ARENA</strong></span>
+              <span class="btn-copy"><small id="play-encounter">CRATERED PLAINS</small><strong>ENTER THE ARENA</strong></span>
               <span class="btn-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h13M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
             </button>
             <button id="btn-title-audio" class="btn btn-ghost" type="button" data-sfx>
@@ -176,11 +206,21 @@
             <div><span class="keycap-group"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><small>Move</small></div>
             <div><span class="keycap-group"><kbd>Space</kbd><kbd>Click</kbd></span><small>Strike</small></div>
             <div><span class="keycap-group"><kbd>Shift</kbd></span><small>Dash</small></div>
+            <div><span class="keycap-group"><kbd>F</kbd></span><small>Ascend Ki</small></div>
             <div><span class="keycap-group"><kbd>Esc</kbd></span><small>Pause</small></div>
           </div>
           <div class="title-tips title-tips-touch">
-            <span>Drag the <b>joystick</b> to move</span><span>Tap <b>Strike</b> &amp; <b>Dash</b> to fight</span>
+            <span>Drag the <b>joystick</b> to move</span><span>Tap <b>Strike</b>, <b>Dash</b> &amp; <b>KI</b> to fight</span>
           </div>
+        </div>
+
+        <div class="encounter-panel" aria-label="Choose a trial">
+          <div class="encounter-head">
+            <span class="encounter-kicker">CHOOSE A TRIAL</span>
+            <span id="encounter-progress" class="encounter-progress">0 / 3 CLEARED</span>
+          </div>
+          <div id="encounter-list" class="encounter-list" role="group" aria-label="Encounters"></div>
+          <div class="encounter-hint">Cleared trials unlock the next. Records save on this device.</div>
         </div>
 
         <div class="title-footer">
@@ -241,11 +281,16 @@
           </div>
           <div class="modal-eyebrow modal-eyebrow-coral">THE RIFT PREVAILS</div>
           <h2 id="retry-title" class="modal-title">FALLEN</h2>
-          <p class="modal-copy">The Hollow Regent still holds the sky — but legends are written in second attempts.</p>
+          <div id="retry-trial" class="result-trial">CRATERED PLAINS · THE HOLLOW REGENT</div>
+          <p id="retry-copy" class="modal-copy">The Hollow Regent still holds the sky — but legends are written in second attempts.</p>
           <div class="result-grid">
             <div><small>WAVE REACHED</small><b id="retry-wave">I / V</b></div>
             <div><small>FOES FELLED</small><b id="retry-kills">0</b></div>
             <div><small>RENOWN</small><b id="retry-score">0</b></div>
+          </div>
+          <div class="result-notes">
+            <span>PEAK FORM <b id="retry-form">BASE</b></span>
+            <span id="retry-phase-wrap">BOSS PHASE <b id="retry-phase">—</b></span>
           </div>
           <div class="modal-actions">
             <button id="btn-retry-again" class="btn btn-primary btn-full" type="button" data-sfx>
@@ -259,7 +304,7 @@
               </button>
               <button id="btn-retry-title" class="btn btn-ghost btn-half" type="button" data-sfx>
                 <span class="btn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7M6.5 9.5V20h11V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-                <span class="btn-copy"><strong>TITLE</strong></span>
+                <span class="btn-copy"><strong>TRIALS</strong></span>
               </button>
             </div>
           </div>
@@ -274,18 +319,28 @@
           <div class="rank-badge" id="victory-rank">S</div>
           <div class="modal-eyebrow">THE SKY REMEMBERS</div>
           <h2 id="victory-title" class="modal-title modal-title-gold">VICTORY</h2>
-          <p class="modal-copy">The Hollow Regent is undone. Dawn pours once more through the shattered gate.</p>
+          <div id="victory-trial" class="result-trial">CRATERED PLAINS · THE HOLLOW REGENT</div>
+          <p id="victory-copy" class="modal-copy">The Hollow Regent is undone. Dawn pours once more through the shattered gate.</p>
           <div class="result-grid result-grid-four">
             <div><small>TIME</small><b id="victory-time">00:00</b></div>
             <div><small>FOES FELLED</small><b id="victory-kills">0</b></div>
             <div><small>BEST CHAIN</small><b id="victory-chain">0</b></div>
             <div><small>RENOWN</small><b id="victory-score">0</b></div>
           </div>
+          <div class="result-notes">
+            <span>PEAK FORM <b id="victory-form">BASE</b></span>
+            <span id="victory-record" class="result-record" hidden>✦ NEW RECORD</span>
+          </div>
+          <div id="victory-unlock" class="result-unlock" hidden></div>
           <div class="victory-quote">“The gate closes. The dawn stays.”</div>
           <div class="modal-actions">
             <button id="btn-victory-again" class="btn btn-primary btn-full" type="button" data-sfx>
-              <span class="btn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.3v13.4L19 12 8 5.3Z" fill="currentColor"/></svg></span>
-              <span class="btn-copy"><strong>PLAY AGAIN</strong></span>
+              <span class="btn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.35 6.35M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <span class="btn-copy"><strong>RETRY TRIAL</strong></span>
+            </button>
+            <button id="btn-victory-next" class="btn btn-ghost btn-full" type="button" data-sfx hidden>
+              <span class="btn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <span class="btn-copy"><small>NEXT TRIAL</small><strong id="victory-next-name">RUINED ARENA</strong></span>
             </button>
             <div class="modal-button-row">
               <button id="btn-victory-audio" class="btn btn-ghost btn-half" type="button" data-sfx>
@@ -294,7 +349,7 @@
               </button>
               <button id="btn-victory-title" class="btn btn-ghost btn-half" type="button" data-sfx>
                 <span class="btn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7M6.5 9.5V20h11V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-                <span class="btn-copy"><strong>TITLE</strong></span>
+                <span class="btn-copy"><strong>TRIALS</strong></span>
               </button>
             </div>
           </div>
