@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#07122f" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307122f'/%3E%3Cpath d='M32 6 40 24 58 32 40 40 32 58 24 40 6 32 24 24Z' fill='%23ffc04a'/%3E%3Cpath d='M32 19 37 27 45 32 37 37 32 45 27 37 19 32 27 27Z' fill='%237df9ff'/%3E%3C/svg%3E" />
+    <meta name="description" content="Aetherfall — a cel-shaded 3D arena trial. Hold the sky, break the Hollow Regent." />
+    <title>Aetherfall — Trials of the Shattered Sky</title>
+  </head>
+  <body data-state="loading">
+    <div id="boot" aria-hidden="true">
+      <div class="boot-sigil">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4 42 22 62 32 42 42 32 60 22 42 2 32 22 22Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M32 17 39 27 49 32 39 37 32 47 25 37 15 32 25 27Z" fill="currentColor"/></svg>
+      </div>
+      <div class="boot-name">AETHERFALL</div>
+      <div class="boot-line"><span></span></div>
+      <div class="boot-sub">SUMMONING THE ARENA</div>
+    </div>
+
+    <div id="app">
+      <canvas id="scene" aria-label="Aetherfall 3D arena"></canvas>
+      <div class="sky-vignette" aria-hidden="true"></div>
+      <div id="hurt-vignette" aria-hidden="true"></div>
+      <div id="damage-layer" aria-hidden="true"></div>
+
+      <!-- ══════════════ HUD ══════════════ -->
+      <div id="hud" class="is-hidden" aria-label="Arena heads-up display">
+        <div class="hud-top">
+          <div class="status-panel">
+            <div class="portrait" aria-hidden="true">
+              <svg viewBox="0 0 64 64">
+                <path d="M32 8c9 0 15 6 15 15 0 4-1 7-2 9l7 2c4 1 6 4 6 8v9H6v-9c0-4 2-7 6-8l7-2c-1-2-2-5-2-9 0-9 6-15 15-15Z" fill="#f4e2bd"/>
+                <path d="M18 22c0-9 5-15 14-15s14 6 14 15c0 2 0 4-1 6-3-3-7-4-13-4s-10 1-13 4c-1-2-1-4-1-6Z" fill="#ffbe4d"/>
+                <path d="M20 28h24c1 0 2 1 1.7 2.3l-1 4C44 37 39 39 32 39s-12-2-12.7-4.7l-1-4C18 29 19 28 20 28Z" fill="#1a1733"/>
+                <path d="M25 32h5l-1.5 2.3L25 32Zm14 0h-5l1.5 2.3L39 32Z" fill="#8ffaff"/>
+                <path d="M32 42l3 5-3 4-3-4 3-5Z" fill="#8ffaff"/>
+              </svg>
+            </div>
+            <div class="status-bars">
+              <div class="status-name"><span>AURELIA</span><small>SKYWARDEN</small></div>
+              <div class="hp-track" aria-label="Health">
+                <div id="hp-lag" class="hp-lag"></div>
+                <div id="hp-fill" class="hp-fill"></div>
+                <div class="hp-shine"></div>
+                <span class="hp-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M12 3 4.5 5.8v5.6c0 4.5 3 8 7.5 9.6 4.5-1.6 7.5-5.1 7.5-9.6V5.8L12 3Z"/></svg>
+                </span>
+              </div>
+              <div class="status-sub">
+                <span id="hp-text">100</span><span class="slash">/</span><span>100</span>
+                <span class="dash-mini"><i>DASH</i><b><em id="dash-fill"></em></b></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="wave-panel">
+            <div class="wave-kicker"><span id="wave-label">WAVE I / V</span></div>
+            <div id="wave-name" class="wave-name">FIRST LIGHT</div>
+            <div class="wave-meta">
+              <div id="wave-pips" class="wave-pips" aria-hidden="true"></div>
+              <span id="foes-left" class="foes-left">0 FOES REMAIN</span>
+            </div>
+          </div>
+
+          <div class="hud-right">
+            <div class="score-panel">
+              <small>RENOWN</small>
+              <strong id="score-val">000000</strong>
+              <span class="aether-count"><i>◆</i> <b id="aether-val">0</b> AETHER</span>
+            </div>
+            <div class="hud-actions">
+              <button id="btn-hud-mute" class="icon-btn" type="button" aria-label="Mute audio" title="Mute (M)">
+                <span class="sound-icon" data-sound-icon></span>
+              </button>
+              <button id="btn-hud-pause" class="icon-btn" type="button" aria-label="Pause game" title="Pause (Esc)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="boss-wrap" class="boss-wrap" aria-hidden="true">
+          <div class="boss-heading"><span class="boss-orn">✦</span><strong>THE HOLLOW REGENT</strong><span class="boss-orn">✦</span></div>
+          <div class="boss-track">
+            <div id="boss-lag" class="boss-lag"></div>
+            <div id="boss-fill" class="boss-fill"></div>
+            <div class="boss-notch" style="left: 30%"></div>
+            <div class="boss-notch" style="left: 64%"></div>
+          </div>
+          <div class="boss-caption"><span>WARDEN OF THE RIFT</span><span id="boss-pct">100%</span></div>
+        </div>
+
+        <div id="combo-chip" class="combo-chip" aria-hidden="true">
+          <span id="combo-num">2</span><small>HIT CHAIN</small>
+        </div>
+
+        <div id="announce" class="announce" aria-live="polite">
+          <span id="ann-eyebrow" class="ann-eyebrow">WAVE I</span>
+          <h2 id="ann-title">FIRST LIGHT</h2>
+          <p id="ann-sub">Gloomlings slip through the veil</p>
+        </div>
+
+        <div class="key-hints" aria-hidden="true">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
+          <span><kbd>Space</kbd> / <kbd>Click</kbd> Strike</span>
+          <span><kbd>Shift</kbd> Dash</span>
+          <span><kbd>Esc</kbd> Pause</span>
+        </div>
+
+        <div class="touch-controls" aria-label="Touch controls">
+          <div id="joystick" class="joystick" aria-label="Movement joystick">
+            <div class="joystick-base">
+              <span class="joy-mark joy-n">▲</span><span class="joy-mark joy-s">▼</span><span class="joy-mark joy-w">◀</span><span class="joy-mark joy-e">▶</span>
+              <div id="joystick-knob" class="joystick-knob"></div>
+            </div>
+          </div>
+          <div class="action-cluster">
+            <button id="btn-dash" class="touch-btn touch-btn-dash" type="button" aria-label="Dash">
+              <span class="touch-btn-art">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h10a3 3 0 1 0-3-3M2 12h16a3.5 3.5 0 1 1-3.5 3.5M4 16h6a2.5 2.5 0 1 1-2.5 2.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>
+                <span class="cooldown-mask"></span>
+              </span>
+              <span class="touch-btn-label">DASH</span>
+            </button>
+            <button id="btn-attack" class="touch-btn touch-btn-attack" type="button" aria-label="Attack">
+              <span class="touch-btn-art">
+                <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M25.5 4.5 28 7l-11 11-3-3 11.5-10.5ZM12.5 16.5l3 3-2.2 2.2-1-1.7-2.3.8-.8-2.3-1.7-1 5-1Z" fill="currentColor"/><path d="m9.5 20.5 2 2-4.2 4.2c-.7.7-1.9.7-2.6 0l-.4-.4c-.7-.7-.7-1.9 0-2.6l5.2-3.2Z" fill="currentColor" opacity=".82"/></svg>
+              </span>
+              <span class="touch-btn-label">STRIKE</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+      <!-- ══════════════ TITLE ══════════════ -->
+      <section id="modal-title" class="screen screen-title is-active" role="dialog" aria-label="Aetherfall title screen">
+        <div class="title-topbar">
+          <div class="brand-mark">
+            <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 3 41 23 61 32 41 41 32 61 23 41 3 32 23 23Z" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M32 18 38 27 47 32 38 37 32 46 26 37 17 32 26 27Z" fill="currentColor"/></svg>
+            <span>AETHERFALL</span>
+          </div>
+          <div class="title-top-actions">
+            <button id="btn-title-mute" class="icon-btn icon-btn-title" type="button" aria-label="Mute audio" title="Mute (M)">
+              <span class="sound-icon" data-sound-icon></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="title-content">
+          <div class="title-eyebrow"><span class="line"></span><span>TRIALS OF THE SHATTERED SKY</span></div>
+          <h1 class="logo" aria-label="Aetherfall">
+            <span class="logo-aether">AETHER</span>
+            <span class="logo-fall">FALL</span>
+          </h1>
+          <div class="title-rule" aria-hidden="true"><span></span><i>✦</i><span></span></div>
+          <p class="title-tagline">When the rift splits the heavens, one blade holds the dawn.</p>
+
+          <div class="title-actions">
+            <button id="btn-play" class="btn btn-primary btn-play" type="button" data-sfx>
+              <span class="btn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.3v13.4L19 12 8 5.3Z" fill="currentColor"/></svg></span>
+              <span class="btn-copy"><small>ENTER THE</small><strong>ARENA</strong></span>
+              <span class="btn-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h13M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            </button>
+            <button id="btn-title-audio" class="btn btn-ghost" type="button" data-sfx>
+              <span class="btn-icon"><span class="sound-icon" data-sound-icon></span></span>
+              <span class="btn-copy"><strong>AUDIO &amp; MUTE</strong></span>
+            </button>
+          </div>
+
+          <div class="title-tips title-tips-desktop">
+            <div><span class="keycap-group"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><small>Move</small></div>
+            <div><span class="keycap-group"><kbd>Space</kbd><kbd>Click</kbd></span><small>Strike</small></div>
+            <div><span class="keycap-group"><kbd>Shift</kbd></span><small>Dash</small></div>
+            <div><span class="keycap-group"><kbd>Esc</kbd></span><small>Pause</small></div>
+          </div>
+          <div class="title-tips title-tips-touch">
+            <span>Drag the <b>joystick</b> to move</span><span>Tap <b>Strike</b> &amp; <b>Dash</b> to fight</span>
+          </div>
+        </div>
+
+        <div class="title-footer">
+          <span class="title-chapter"><i>01</i> FIVE WAVES</span>
+          <span class="title-dot"></span>
+          <span class="title-chapter"><i>02</i> ONE REGENT</span>
+          <span class="title-dot"></span>
+          <span class="title-chapter"><i>03</i> NO MERCY</span>
+        </div>
+        <div class="title-aside" aria-hidden="true">
+          <span>THE FLOATING ARENA</span><b>SKYRING · 7TH ERA</b>
+        </div>
+      </section>
+
+      <!-- ══════════════ PAUSE ══════════════ -->
+      <div id="modal-pause" class="modal-layer" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
+        <div class="modal-card modal-card-pause">
+          <div class="card-ornament" aria-hidden="true"><span></span><i>✦</i><span></span></div>
+          <div class="modal-sigil" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></svg>
+          </div>
+          <div class="modal-eyebrow">THE TRIAL AWAITS</div>
+          <h2 id="pause-title" class="modal-title">PAUSED</h2>
+          <p class="modal-copy">Catch your breath, Wayfarer. The rift will wait.</p>
+          <div class="pause-mini-stats">
+            <span><small>WAVE</small><b id="pause-wave">I / V</b></span>
+            <span><small>RENOWN</small><b id="pause-score">0</b></span>
+          </div>
+          <div class="modal-actions">
+            <button id="btn-resume" class="btn btn-primary btn-full" type="button" data-sfx>
+              <span class="btn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.3v13.4L19 12 8 5.3Z" fill="currentColor"/></svg></span>
+              <span class="btn-copy"><strong>RESUME</strong></span>
+            </button>
+            <div class="modal-button-row">
+              <button id="btn-pause-retry" class="btn btn-ghost btn-half" type="button" data-sfx>
+                <span class="btn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.35 6.35M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                <span class="btn-copy"><strong>RETRY</strong></span>
+              </button>
+              <button id="btn-pause-audio" class="btn btn-ghost btn-half" type="button" data-sfx>
+                <span class="btn-icon"><span class="sound-icon" data-sound-icon></span></span>
+                <span class="btn-copy"><strong>AUDIO</strong></span>
+              </button>
+            </div>
+            <button id="btn-pause-quit" class="btn btn-quiet btn-full" type="button" data-sfx>
+              <span class="btn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7M6.5 9.5V20h11V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <span class="btn-copy"><strong>QUIT TO TITLE</strong></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════ RETRY / DEFEAT ══════════════ -->
+      <div id="modal-retry" class="modal-layer" role="dialog" aria-modal="true" aria-labelledby="retry-title" hidden>
+        <div class="modal-card modal-card-retry">
+          <div class="card-ornament card-ornament-coral" aria-hidden="true"><span></span><i>✦</i><span></span></div>
+          <div class="modal-sigil modal-sigil-coral" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.4 3.1 7.8 8 9 4.9-1.2 8-4.6 8-9V6l-8-3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m9 9 6 6m0-6-6 6" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>
+          </div>
+          <div class="modal-eyebrow modal-eyebrow-coral">THE RIFT PREVAILS</div>
+          <h2 id="retry-title" class="modal-title">FALLEN</h2>
+          <p class="modal-copy">The Hollow Regent still holds the sky — but legends are written in second attempts.</p>
+          <div class="result-grid">
+            <div><small>WAVE REACHED</small><b id="retry-wave">I / V</b></div>
+            <div><small>FOES FELLED</small><b id="retry-kills">0</b></div>
+            <div><small>RENOWN</small><b id="retry-score">0</b></div>
+          </div>
+          <div class="modal-actions">
+            <button id="btn-retry-again" class="btn btn-primary btn-full" type="button" data-sfx>
+              <span class="btn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.35 6.35M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <span class="btn-copy"><strong>RETRY THE TRIAL</strong></span>
+            </button>
+            <div class="modal-button-row">
+              <button id="btn-retry-audio" class="btn btn-ghost btn-half" type="button" data-sfx>
+                <span class="btn-icon"><span class="sound-icon" data-sound-icon></span></span>
+                <span class="btn-copy"><strong>AUDIO</strong></span>
+              </button>
+              <button id="btn-retry-title" class="btn btn-ghost btn-half" type="button" data-sfx>
+                <span class="btn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7M6.5 9.5V20h11V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                <span class="btn-copy"><strong>TITLE</strong></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════ VICTORY ══════════════ -->
+      <div id="modal-victory" class="modal-layer" role="dialog" aria-modal="true" aria-labelledby="victory-title" hidden>
+        <div class="modal-card modal-card-victory">
+          <div class="card-ornament" aria-hidden="true"><span></span><i>✦</i><span></span></div>
+          <div class="victory-rays" aria-hidden="true"></div>
+          <div class="rank-badge" id="victory-rank">S</div>
+          <div class="modal-eyebrow">THE SKY REMEMBERS</div>
+          <h2 id="victory-title" class="modal-title modal-title-gold">VICTORY</h2>
+          <p class="modal-copy">The Hollow Regent is undone. Dawn pours once more through the shattered gate.</p>
+          <div class="result-grid result-grid-four">
+            <div><small>TIME</small><b id="victory-time">00:00</b></div>
+            <div><small>FOES FELLED</small><b id="victory-kills">0</b></div>
+            <div><small>BEST CHAIN</small><b id="victory-chain">0</b></div>
+            <div><small>RENOWN</small><b id="victory-score">0</b></div>
+          </div>
+          <div class="victory-quote">“The gate closes. The dawn stays.”</div>
+          <div class="modal-actions">
+            <button id="btn-victory-again" class="btn btn-primary btn-full" type="button" data-sfx>
+              <span class="btn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.3v13.4L19 12 8 5.3Z" fill="currentColor"/></svg></span>
+              <span class="btn-copy"><strong>PLAY AGAIN</strong></span>
+            </button>
+            <div class="modal-button-row">
+              <button id="btn-victory-audio" class="btn btn-ghost btn-half" type="button" data-sfx>
+                <span class="btn-icon"><span class="sound-icon" data-sound-icon></span></span>
+                <span class="btn-copy"><strong>AUDIO</strong></span>
+              </button>
+              <button id="btn-victory-title" class="btn btn-ghost btn-half" type="button" data-sfx>
+                <span class="btn-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7M6.5 9.5V20h11V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                <span class="btn-copy"><strong>TITLE</strong></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════ AUDIO / MUTE ══════════════ -->
+      <div id="modal-audio" class="modal-layer modal-layer-top" role="dialog" aria-modal="true" aria-labelledby="audio-title" hidden>
+        <div class="modal-card modal-card-audio">
+          <button id="btn-audio-x" class="modal-x" type="button" aria-label="Close audio settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          </button>
+          <div class="audio-heading">
+            <div class="audio-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4Z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </div>
+            <div>
+              <div class="modal-eyebrow">SOUND OF THE SKY</div>
+              <h2 id="audio-title" class="modal-title modal-title-left">AUDIO &amp; MUTE</h2>
+            </div>
+          </div>
+          <p class="modal-copy modal-copy-left">A fully procedural score and soundscape. Tune the mix or silence the arena entirely.</p>
+
+          <div class="audio-master-row">
+            <div>
+              <strong>Mute everything</strong>
+              <small>Silences music and battle effects</small>
+            </div>
+            <button id="btn-mute-all" class="switch" type="button" role="switch" aria-checked="false" aria-label="Mute everything"><span></span></button>
+          </div>
+
+          <div class="audio-row">
+            <div class="audio-row-head">
+              <div class="audio-name">
+                <span class="audio-dot dot-gold"></span>
+                <strong>Music</strong>
+                <small id="music-state">Title theme</small>
+              </div>
+              <button id="btn-music-toggle" class="switch" type="button" role="switch" aria-checked="true" aria-label="Toggle music"><span></span></button>
+            </div>
+            <div class="slider-row">
+              <input id="music-slider" type="range" min="0" max="100" step="1" value="65" aria-label="Music volume" style="--val: 65%" />
+              <output id="music-pct" for="music-slider">65%</output>
+            </div>
+          </div>
+
+          <div class="audio-row">
+            <div class="audio-row-head">
+              <div class="audio-name">
+                <span class="audio-dot dot-cyan"></span>
+                <strong>Effects</strong>
+                <small>Strikes, dashes &amp; the rift</small>
+              </div>
+              <button id="btn-sfx-toggle" class="switch" type="button" role="switch" aria-checked="true" aria-label="Toggle sound effects"><span></span></button>
+            </div>
+            <div class="slider-row">
+              <input id="sfx-slider" type="range" min="0" max="100" step="1" value="80" aria-label="Effects volume" style="--val: 80%" />
+              <output id="sfx-pct" for="sfx-slider">80%</output>
+            </div>
+          </div>
+
+          <div class="audio-note"><span>✦</span> Headphones recommended. Every note is synthesised live in your browser.</div>
+          <button id="btn-audio-close" class="btn btn-primary btn-full" type="button" data-sfx>
+            <span class="btn-copy"><strong>BACK TO THE ARENA</strong></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <noscript><div class="noscript">Aetherfall needs JavaScript and WebGL to run.</div></noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
